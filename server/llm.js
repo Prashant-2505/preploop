@@ -6,7 +6,7 @@
  */
 
 export const DEFAULT_MODELS = {
-  gemini: 'gemini-2.5-flash',
+  gemini: 'gemini-3.5-flash-lite',
   openai: 'gpt-4o-mini',
   anthropic: 'claude-3-5-sonnet-latest',
 };

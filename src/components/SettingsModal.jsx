@@ -4,7 +4,7 @@ import { api } from '../utils/api';
 
 const PROVIDERS = [
   { id: 'auto', label: 'Auto (Use env key if set, else rubric fallback)' },
-  { id: 'gemini', label: 'Google Gemini', placeholder: 'AIza...', defaultModel: 'gemini-2.5-flash' },
+  { id: 'gemini', label: 'Google Gemini', placeholder: 'AIza...', defaultModel: 'gemini-3.5-flash-lite' },
   { id: 'openai', label: 'OpenAI', placeholder: 'sk-...', defaultModel: 'gpt-4o-mini' },
   { id: 'anthropic', label: 'Anthropic Claude', placeholder: 'sk-ant-...', defaultModel: 'claude-3-5-sonnet-latest' },
   { id: 'demo', label: 'Built-in Rubric Engine (No API Key)' },

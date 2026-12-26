@@ -20,7 +20,12 @@ export function loadLlmConfig() {
   try {
     const raw = sessionStorage.getItem(LLM_CONFIG_KEY);
     if (!raw) return { provider: 'auto', apiKey: '', model: '', generateFreshQuestions: false };
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    if (parsed.model === 'gemini-2.5-flash') {
+      parsed.model = 'gemini-3.5-flash-lite';
+      sessionStorage.setItem(LLM_CONFIG_KEY, JSON.stringify(parsed));
+    }
+    return parsed;
   } catch {
     return { provider: 'auto', apiKey: '', model: '', generateFreshQuestions: false };
   }
