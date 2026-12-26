@@ -1,0 +1,595 @@
+import { BookOpen, History, LayoutGrid, SlidersHorizontal } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { FinalScorecard } from './components/FinalScorecard';
+import { HistoryView } from './components/HistoryView';
+import { InterviewRoom } from './components/InterviewRoom';
+import { RoundBankView } from './components/RoundBankView';
+import { RoundEvaluation } from './components/RoundEvaluation';
+import { SettingsModal } from './components/SettingsModal';
+import { SetupView } from './components/SetupView';
+import { getDomainById, getRoleById, getTrackById, ROUND_TYPES } from './data/catalog';
+import { selectQuestionForRound } from './data/questionBank';
+import { api, loadLlmConfig, saveLlmConfig } from './utils/api';
+
+function computeIsLiveAi(llmConfig, serverHealth) {
+  if (!llmConfig || llmConfig.provider === 'demo') return false;
+  if (llmConfig.apiKey?.trim()) return true;
+  if (llmConfig.provider === 'auto') {
+    return Boolean(serverHealth?.liveEnvAvailable);
+  }
+  return Boolean(serverHealth?.envProviders?.[llmConfig.provider]);
+}
+
+function getEngineLabel(llmConfig, serverHealth) {
+  if (!computeIsLiveAi(llmConfig, serverHealth)) return 'Rubric Fallback';
+  if (llmConfig.provider === 'auto') {
+    if (serverHealth?.envProviders?.gemini) return 'Live AI · Gemini';
+    if (serverHealth?.envProviders?.openai) return 'Live AI · OpenAI';
+    if (serverHealth?.envProviders?.anthropic) return 'Live AI · Claude';
+  }
+  const map = { gemini: 'Gemini', openai: 'OpenAI', anthropic: 'Claude' };
+  return `Live AI · ${map[llmConfig.provider] || 'Active'}`;
+}
+
+export default function App() {
+  const [view, setView] = useState('setup');
+  const [setupConfig, setSetupConfig] = useState({
+    roleId: 'sde2',
+    yoe: 3,
+    domainId: 'backend',
+    companyTrackId: 'indian_product',
+    companyName: 'Flipkart',
+    selectedRoundNumbers: [],
+  });
+  const [aiBlueprint, setAiBlueprint] = useState(null);
+  const [fetchingLoop, setFetchingLoop] = useState(false);
+  const [loopError, setLoopError] = useState('');
+  const [llmConfig, setLlmConfig] = useState(() => loadLlmConfig());
+  const [serverHealth, setServerHealth] = useState(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const [sessions, setSessions] = useState([]);
+  const [activeSession, setActiveSession] = useState(null);
+  const [roundIndex, setRoundIndex] = useState(0);
+  const [starting, setStarting] = useState(false);
+  const [generatingFinal, setGeneratingFinal] = useState(false);
+  const [globalError, setGlobalError] = useState('');
+
+  useEffect(() => {
+    api.health().then(setServerHealth).catch(() => {});
+    api.listSessions().then(setSessions).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [view, roundIndex]);
+
+  const isLiveAi = useMemo(() => computeIsLiveAi(llmConfig, serverHealth), [llmConfig, serverHealth]);
+  const engineLabel = useMemo(() => getEngineLabel(llmConfig, serverHealth), [llmConfig, serverHealth]);
+
+  const handleSaveLlmConfig = (next) => {
+    setLlmConfig(next);
+    saveLlmConfig(next);
+  };
+
+  const handleFetchCompanyLoop = async () => {
+    if (!setupConfig.companyName?.trim()) return;
+    if (!isLiveAi) {
+      setLoopError('Connect a Gemini, OpenAI, or Claude API key in AI Settings to research custom company loops live (pre-loaded companies like Amazon, Google, Flipkart, Stripe, Microsoft, Razorpay, and Zomato work immediately!).');
+      setSettingsOpen(true);
+      return;
+    }
+    setFetchingLoop(true);
+    setLoopError('');
+    try {
+      const role = getRoleById(setupConfig.roleId);
+      const domain = getDomainById(setupConfig.domainId);
+      const companyTrack = getTrackById(setupConfig.companyTrackId);
+      const res = await api.generateLoop({
+        role,
+        yoe: setupConfig.yoe,
+        domain,
+        companyTrack,
+        companyName: setupConfig.companyName.trim(),
+        llmConfig,
+      });
+      if (res?.blueprint) {
+        setAiBlueprint(res.blueprint);
+        setSetupConfig((prev) => ({ ...prev, selectedRoundNumbers: [] }));
+      }
+    } catch (err) {
+      setLoopError(`Could not fetch live AI loop (${err.message}). Using closest blueprint instead.`);
+    } finally {
+      setFetchingLoop(false);
+    }
+  };
+
+  const persistSession = useCallback(async (session) => {
+    setActiveSession(session);
+    const saved = await api.saveSession(session);
+    setSessions((prev) => {
+      const idx = prev.findIndex((s) => s.id === saved.id);
+      if (idx >= 0) {
+        const copy = [...prev];
+        copy[idx] = saved;
+        return copy;
+      }
+      return [saved, ...prev];
+    });
+    return saved;
+  }, []);
+
+  const buildQuestion = async ({ role, domain, companyTrack, companyName, round, usedIds, usedTitles }) => {
+    if (isLiveAi && llmConfig.generateFreshQuestions) {
+      try {
+        const res = await api.generateQuestion({
+          role,
+          yoe: setupConfig.yoe,
+          domain,
+          companyTrack,
+          companyName,
+          round,
+          usedTitles,
+          llmConfig,
+        });
+        if (res?.question) return res.question;
+      } catch (err) {
+        setGlobalError(`Live question generation fell back to curated bank (${err.message}).`);
+      }
+    }
+    return selectQuestionForRound({
+      roundType: round.type,
+      roleId: role.id,
+      domainId: domain.id,
+      companyTrackId: companyTrack.id,
+      companyName,
+      usedIds,
+    });
+  };
+
+  const handleStartLoop = async (selectedRounds, blueprint) => {
+    setStarting(true);
+    setGlobalError('');
+    try {
+      const role = getRoleById(setupConfig.roleId);
+      const domain = getDomainById(setupConfig.domainId);
+      const companyTrack = getTrackById(setupConfig.companyTrackId);
+      const companyName = setupConfig.companyName?.trim() || blueprint?.company || '';
+
+      const usedIds = [];
+      const usedTitles = [];
+      const rounds = [];
+
+      for (let i = 0; i < selectedRounds.length; i += 1) {
+        const r = selectedRounds[i];
+        const question =
+          i === 0
+            ? await buildQuestion({ role, domain, companyTrack, companyName, round: r, usedIds, usedTitles })
+            : selectQuestionForRound({
+                roundType: r.type,
+                roleId: role.id,
+                domainId: domain.id,
+                companyTrackId: companyTrack.id,
+                companyName,
+                usedIds,
+              });
+        usedIds.push(question.id);
+        usedTitles.push(question.title);
+        rounds.push({
+          ...r,
+          question,
+          draft: null,
+          followUpHistory: [],
+          evaluation: null,
+        });
+      }
+
+      const newSession = {
+        id: `loop-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        createdAt: new Date().toISOString(),
+        roleId: role.id,
+        roleLabel: role.label,
+        yoe: setupConfig.yoe,
+        domainId: domain.id,
+        domainLabel: domain.label,
+        companyTrackId: companyTrack.id,
+        companyTrackLabel: companyName ? `${companyName} (${companyTrack.shortLabel})` : companyTrack.label,
+        companyName,
+        rounds,
+        finalReport: null,
+      };
+
+      await persistSession(newSession);
+      setRoundIndex(0);
+      setView('interview');
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const handleSaveDraft = useCallback(
+    (idx, draftPayload) => {
+      setActiveSession((prev) => {
+        if (!prev) return prev;
+        const nextRounds = prev.rounds.map((r, i) =>
+          i === idx
+            ? {
+                ...r,
+                draft: {
+                  writtenAnswer: draftPayload.writtenAnswer,
+                  code: draftPayload.code,
+                  language: draftPayload.language,
+                  diagramNotes: draftPayload.diagramNotes,
+                  hintsUsed: draftPayload.hintsUsed,
+                  elapsedSeconds: draftPayload.elapsedSeconds,
+                },
+                followUpHistory: draftPayload.followUpHistory || r.followUpHistory,
+              }
+            : r
+        );
+        const updated = { ...prev, rounds: nextRounds };
+        api.saveSession(updated).catch(() => {});
+        return updated;
+      });
+    },
+    []
+  );
+
+  const handleRoundEvaluated = async (idx, { draft, followUpHistory, evaluation }) => {
+    if (!activeSession) return;
+    const nextRounds = activeSession.rounds.map((r, i) =>
+      i === idx ? { ...r, draft, followUpHistory, evaluation } : r
+    );
+    const updated = { ...activeSession, rounds: nextRounds };
+    await persistSession(updated);
+    setRoundIndex(idx);
+    setView('round-eval');
+  };
+
+  const handleNextAfterEval = async () => {
+    if (!activeSession) return;
+    const isLast = roundIndex >= activeSession.rounds.length - 1;
+    if (!isLast) {
+      const nextIdx = roundIndex + 1;
+      const nextRound = activeSession.rounds[nextIdx];
+      // If fresh AI questions are enabled and next round isn't generated yet, generate now
+      if (isLiveAi && llmConfig.generateFreshQuestions && !nextRound.question?.generatedByAi) {
+        setGeneratingFinal(true);
+        try {
+          const role = getRoleById(activeSession.roleId);
+          const domain = getDomainById(activeSession.domainId);
+          const companyTrack = getTrackById(activeSession.companyTrackId);
+          const q = await buildQuestion({
+            role,
+            domain,
+            companyTrack,
+            companyName: activeSession.companyName || '',
+            round: nextRound,
+            usedIds: activeSession.rounds.map((r) => r.question?.id).filter(Boolean),
+            usedTitles: activeSession.rounds.map((r) => r.question?.title).filter(Boolean),
+          });
+          const updatedRounds = activeSession.rounds.map((r, i) => (i === nextIdx ? { ...r, question: q } : r));
+          await persistSession({ ...activeSession, rounds: updatedRounds });
+        } finally {
+          setGeneratingFinal(false);
+        }
+      }
+      setRoundIndex(nextIdx);
+      setView('interview');
+      return;
+    }
+
+    // Generate Final Hiring Committee Scorecard
+    setGeneratingFinal(true);
+    try {
+      const roundEvaluations = activeSession.rounds.map((r) => r.evaluation).filter(Boolean);
+      const report = await api.evaluateFinal({
+        session: activeSession,
+        roundEvaluations,
+        llmConfig,
+      });
+      await persistSession({ ...activeSession, finalReport: report });
+      setView('final');
+    } finally {
+      setGeneratingFinal(false);
+    }
+  };
+
+  const handleResumeSession = (session) => {
+    setActiveSession(session);
+    const firstPending = session.rounds.findIndex((r) => !r.evaluation);
+    setRoundIndex(firstPending >= 0 ? firstPending : 0);
+    setView('interview');
+  };
+
+  const handleViewReport = (session) => {
+    setActiveSession(session);
+    setView('final');
+  };
+
+  const handleDeleteSession = async (id) => {
+    await api.deleteSession(id);
+    setSessions((prev) => prev.filter((s) => s.id !== id));
+    if (activeSession?.id === id) {
+      setActiveSession(null);
+      setView('history');
+    }
+  };
+
+  const handleRetryWeakest = async (idx) => {
+    if (!activeSession) return;
+    const nextRounds = activeSession.rounds.map((r, i) =>
+      i === idx ? { ...r, evaluation: null, followUpHistory: [] } : r
+    );
+    await persistSession({ ...activeSession, rounds: nextRounds, finalReport: null });
+    setRoundIndex(idx);
+    setView('interview');
+  };
+
+  const handlePracticeQuestion = async (question) => {
+    const role = getRoleById(setupConfig.roleId);
+    const domain = getDomainById(setupConfig.domainId);
+    const companyTrack = getTrackById(setupConfig.companyTrackId);
+    const typeKey = ROUND_TYPES[question.type] ? question.type : 'dsa';
+    const meta = ROUND_TYPES[typeKey];
+    const primaryCompany = question.reportedCompany || question.askedInCompanies?.[0] || '';
+
+    const session = {
+      id: `practice-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: new Date().toISOString(),
+      roleId: role.id,
+      roleLabel: role.label,
+      yoe: setupConfig.yoe,
+      domainId: domain.id,
+      domainLabel: domain.label,
+      companyTrackId: companyTrack.id,
+      companyTrackLabel: primaryCompany ? `${primaryCompany} · Single Round` : `${meta.shortLabel} Practice`,
+      companyName: primaryCompany,
+      rounds: [
+        {
+          roundNumber: 1,
+          type: typeKey,
+          label: `${question.roundCategory === 'machine_coding' ? 'Machine Coding' : meta.label}`,
+          durationMin: meta.durationMin,
+          question,
+          draft: null,
+          followUpHistory: [],
+          evaluation: null,
+        },
+      ],
+      finalReport: null,
+    };
+
+    await persistSession(session);
+    setRoundIndex(0);
+    setView('interview');
+  };
+
+  const handleGenerateSingleAi = async (roundCategory, companyName) => {
+    if (!isLiveAi) {
+      setGlobalError('Connect a Gemini, OpenAI, or Claude API key in AI Settings to pull live web-grounded questions from LeetCode Discuss, GeeksforGeeks & Code360.');
+      setSettingsOpen(true);
+      return;
+    }
+    setStarting(true);
+    setGlobalError('');
+    try {
+      const role = getRoleById(setupConfig.roleId);
+      const domain = getDomainById(setupConfig.domainId);
+      const companyTrack = getTrackById(setupConfig.companyTrackId);
+      const typeKey = roundCategory === 'machine_coding' ? 'lld' : ROUND_TYPES[roundCategory] ? roundCategory : 'dsa';
+      const meta = ROUND_TYPES[typeKey];
+      const res = await api.generateQuestion({
+        role,
+        yoe: setupConfig.yoe,
+        domain,
+        companyTrack,
+        companyName,
+        round: {
+          roundNumber: 1,
+          type: typeKey,
+          label: roundCategory === 'machine_coding' ? 'Machine Coding' : meta.label,
+          durationMin: meta.durationMin,
+        },
+        usedTitles: [],
+        llmConfig,
+      });
+      if (res?.question) {
+        await handlePracticeQuestion({ ...res.question, roundCategory });
+      }
+    } catch (err) {
+      setGlobalError(`Live AI question pull failed: ${err.message}`);
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const handleJumpToRound = (targetIdx) => {
+    if (!activeSession || targetIdx < 0 || targetIdx >= activeSession.rounds.length) return;
+    setRoundIndex(targetIdx);
+  };
+
+  const handleSwitchQuestion = async (idx, nextQuestion) => {
+    if (!activeSession) return;
+    const typeKey = ROUND_TYPES[nextQuestion.type] ? nextQuestion.type : activeSession.rounds[idx].type;
+    const meta = ROUND_TYPES[typeKey];
+    const nextRounds = activeSession.rounds.map((r, i) =>
+      i === idx
+        ? {
+            ...r,
+            type: typeKey,
+            label: nextQuestion.roundCategory === 'machine_coding'
+              ? `Round ${idx + 1} · Machine Coding`
+              : `Round ${idx + 1} · ${meta.shortLabel}`,
+            durationMin: meta.durationMin,
+            question: nextQuestion,
+            draft: null,
+            followUpHistory: [],
+            evaluation: null,
+          }
+        : r
+    );
+    await persistSession({ ...activeSession, rounds: nextRounds });
+  };
+
+  const activeRole = activeSession ? getRoleById(activeSession.roleId) : getRoleById(setupConfig.roleId);
+  const activeDomain = activeSession ? getDomainById(activeSession.domainId) : getDomainById(setupConfig.domainId);
+  const activeTrack = activeSession ? getTrackById(activeSession.companyTrackId) : getTrackById(setupConfig.companyTrackId);
+
+  return (
+    <div>
+      {/* Sticky Editorial Topbar */}
+      <header className="topbar">
+        <button type="button" className="brand-btn" onClick={() => setView('setup')}>
+          <span className="brand-mark">{'{}'}</span>
+          <span className="brand-name">PrepLoop</span>
+          <span className="brand-tag">SWE Mock Studio</span>
+        </button>
+
+        <nav className="topbar-nav" aria-label="Primary navigation">
+          <button
+            id="nav-setup-btn"
+            type="button"
+            className={`nav-link ${view === 'setup' ? 'active' : ''}`}
+            onClick={() => setView('setup')}
+          >
+            <LayoutGrid size={14} />
+            New Loop
+          </button>
+          <button
+            id="nav-bank-btn"
+            type="button"
+            className={`nav-link ${view === 'bank' ? 'active' : ''}`}
+            onClick={() => setView('bank')}
+          >
+            <BookOpen size={14} />
+            Rounds Bank
+          </button>
+          <button
+            id="nav-history-btn"
+            type="button"
+            className={`nav-link ${view === 'history' ? 'active' : ''}`}
+            onClick={() => {
+              api.listSessions().then(setSessions).catch(() => {});
+              setView('history');
+            }}
+          >
+            <History size={14} />
+            History{sessions.length > 0 ? ` (${sessions.length})` : ''}
+          </button>
+          <button
+            id="open-ai-settings-btn"
+            type="button"
+            className="engine-status-btn"
+            onClick={() => setSettingsOpen(true)}
+            title="Configure live AI API key"
+          >
+            <span className={`status-dot ${isLiveAi ? 'live' : ''}`} />
+            <span>{engineLabel}</span>
+            <SlidersHorizontal size={12} color="var(--ink-tertiary)" />
+          </button>
+        </nav>
+      </header>
+
+      {globalError && (
+        <div style={{ maxWidth: 1240, margin: '12px auto 0', padding: '0 24px' }}>
+          <div className="notice-banner">
+            <span>{globalError}</span>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setGlobalError('')}>
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
+      {view === 'setup' && (
+        <SetupView
+          config={setupConfig}
+          onChange={(next) => {
+            setLoopError('');
+            setSetupConfig(next);
+          }}
+          onStart={handleStartLoop}
+          starting={starting}
+          isLiveAi={isLiveAi}
+          onOpenSettings={() => setSettingsOpen(true)}
+          generateFreshQuestions={Boolean(llmConfig.generateFreshQuestions)}
+          onToggleFresh={() =>
+            handleSaveLlmConfig({ ...llmConfig, generateFreshQuestions: !llmConfig.generateFreshQuestions })
+          }
+          aiBlueprint={aiBlueprint}
+          onFetchCompanyLoop={handleFetchCompanyLoop}
+          fetchingLoop={fetchingLoop}
+          loopError={loopError}
+        />
+      )}
+
+      {view === 'bank' && (
+        <RoundBankView
+          onPracticeQuestion={handlePracticeQuestion}
+          isLiveAi={isLiveAi}
+          onGenerateSingleAi={handleGenerateSingleAi}
+          generatingAi={starting}
+        />
+      )}
+
+      {view === 'interview' && activeSession && (
+        <InterviewRoom
+          key={`${activeSession.id}-r${roundIndex}-${activeSession.rounds[roundIndex]?.question?.id || 'q'}`}
+          session={activeSession}
+          roundIndex={roundIndex}
+          role={activeRole}
+          domain={activeDomain}
+          companyTrack={activeTrack}
+          llmConfig={llmConfig}
+          onSaveDraft={handleSaveDraft}
+          onExit={() => {
+            api.listSessions().then(setSessions).catch(() => {});
+            setView('history');
+          }}
+          onRoundEvaluated={handleRoundEvaluated}
+          onJumpToRound={handleJumpToRound}
+          onSwitchQuestion={handleSwitchQuestion}
+        />
+      )}
+
+      {view === 'round-eval' && activeSession?.rounds[roundIndex]?.evaluation && (
+        <RoundEvaluation
+          evaluation={activeSession.rounds[roundIndex].evaluation}
+          roundNumber={roundIndex + 1}
+          totalRounds={activeSession.rounds.length}
+          isLastRound={roundIndex >= activeSession.rounds.length - 1}
+          onNext={handleNextAfterEval}
+          generatingFinal={generatingFinal}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
+      )}
+
+      {view === 'final' && activeSession?.finalReport && (
+        <FinalScorecard
+          session={activeSession}
+          onStartNew={() => setView('setup')}
+          onRetryWeakest={handleRetryWeakest}
+        />
+      )}
+
+      {view === 'history' && (
+        <HistoryView
+          sessions={sessions}
+          onResume={handleResumeSession}
+          onViewReport={handleViewReport}
+          onDelete={handleDeleteSession}
+          onStartNew={() => setView('setup')}
+        />
+      )}
+
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        llmConfig={llmConfig}
+        onSave={handleSaveLlmConfig}
+        serverHealth={serverHealth}
+      />
+    </div>
+  );
+}

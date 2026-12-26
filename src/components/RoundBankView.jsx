@@ -1,0 +1,256 @@
+import { ArrowRight, ExternalLink, Search, Sparkles } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import {
+  getAllAskedCompanies,
+  getAllSourcePlatforms,
+  QUESTION_BANK,
+  ROUND_BANK_CATEGORIES,
+} from '../data/questionBank';
+
+export function RoundBankView({ onPracticeQuestion, isLiveAi, onGenerateSingleAi, generatingAi }) {
+  const [category, setCategory] = useState('all');
+  const [companyFilter, setCompanyFilter] = useState('all');
+  const [sourceFilter, setSourceFilter] = useState('all');
+  const [difficultyFilter, setDifficultyFilter] = useState('all');
+  const [search, setSearch] = useState('');
+
+  const allCompanies = useMemo(() => getAllAskedCompanies(), []);
+  const allSources = useMemo(() => getAllSourcePlatforms(), []);
+
+  const countsByCat = useMemo(() => {
+    const counts = { all: QUESTION_BANK.length };
+    ROUND_BANK_CATEGORIES.forEach((cat) => {
+      if (cat.id !== 'all') {
+        counts[cat.id] = QUESTION_BANK.filter((q) => q.roundCategory === cat.id).length;
+      }
+    });
+    return counts;
+  }, []);
+
+  const filtered = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return QUESTION_BANK.filter((q) => {
+      if (category !== 'all' && q.roundCategory !== category) return false;
+      if (companyFilter !== 'all' && !(q.askedInCompanies || []).includes(companyFilter)) return false;
+      if (sourceFilter !== 'all' && q.sourcePlatform !== sourceFilter) return false;
+      if (difficultyFilter !== 'all') {
+        const d = (q.difficulty || '').toLowerCase();
+        if (!d.includes(difficultyFilter.toLowerCase())) return false;
+      }
+      if (term) {
+        const hay = `${q.title} ${q.prompt} ${(q.tags || []).join(' ')} ${(q.askedInCompanies || []).join(' ')} ${q.sourcePlatform || ''}`.toLowerCase();
+        if (!hay.includes(term)) return false;
+      }
+      return true;
+    });
+  }, [category, companyFilter, sourceFilter, difficultyFilter, search]);
+
+  const catLabelMap = useMemo(
+    () => Object.fromEntries(ROUND_BANK_CATEGORIES.map((c) => [c.id, c.label])),
+    []
+  );
+
+  return (
+    <main className="page-shell">
+      <header className="hero-block" style={{ maxWidth: 860, marginBottom: 26 }}>
+        <div className="hero-kicker">Dedicated Round Practice · Verified Community Reports</div>
+        <h1 className="hero-title">
+          Browse real questions by <em>round type</em>.
+        </h1>
+        <p className="hero-subtitle">
+          Jump straight into <strong>DSA</strong>, <strong>Machine Coding</strong>,{' '}
+          <strong>Low-Level Design (LLD)</strong>, <strong>High-Level Design (HLD)</strong>,{' '}
+          <strong>Practical Coding</strong>, <strong>Domain Deep-Dives</strong>, or{' '}
+          <strong>Behavioral / HM</strong> — every prompt tagged with the companies that asked it
+          and where candidates reported it (<strong>LeetCode Discuss</strong>,{' '}
+          <strong>GeeksforGeeks</strong>, <strong>Coding Ninjas / Code360</strong>).
+        </p>
+      </header>
+
+      {/* Round Category Tabs */}
+      <div className="bank-cat-row" role="tablist" aria-label="Round categories">
+        {ROUND_BANK_CATEGORIES.map((cat) => (
+          <button
+            key={cat.id}
+            id={`bank-cat-${cat.id}`}
+            type="button"
+            role="tab"
+            aria-selected={category === cat.id}
+            className={`bank-cat-pill ${category === cat.id ? 'active' : ''}`}
+            onClick={() => setCategory(cat.id)}
+          >
+            <span>{cat.label}</span>
+            <span className="bank-cat-count">{countsByCat[cat.id] || 0}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* Filters Toolbar */}
+      <div className="bank-filters">
+        <div className="bank-search-wrap">
+          <Search size={15} color="var(--ink-tertiary)" />
+          <input
+            id="bank-search-input"
+            type="text"
+            className="bank-search-input"
+            placeholder="Search by topic, question title, company, or tag..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+
+        <select
+          id="bank-company-filter"
+          className="form-select bank-select"
+          value={companyFilter}
+          onChange={(e) => setCompanyFilter(e.target.value)}
+          aria-label="Filter by company"
+        >
+          <option value="all">All Companies</option>
+          {allCompanies.map((c) => (
+            <option key={c} value={c}>{c}</option>
+          ))}
+        </select>
+
+        <select
+          id="bank-source-filter"
+          className="form-select bank-select"
+          value={sourceFilter}
+          onChange={(e) => setSourceFilter(e.target.value)}
+          aria-label="Filter by source platform"
+        >
+          <option value="all">All Sources</option>
+          {allSources.map((s) => (
+            <option key={s} value={s}>{s}</option>
+          ))}
+        </select>
+
+        <select
+          id="bank-diff-filter"
+          className="form-select bank-select"
+          value={difficultyFilter}
+          onChange={(e) => setDifficultyFilter(e.target.value)}
+          aria-label="Filter by difficulty"
+        >
+          <option value="all">All Difficulties</option>
+          <option value="easy">Easy / Easy-Med</option>
+          <option value="medium">Medium</option>
+          <option value="hard">Hard</option>
+        </select>
+      </div>
+
+      {/* Results Header + Live AI Fetch */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '18px 0 14px', flexWrap: 'wrap', gap: 10 }}>
+        <span style={{ fontSize: 13, color: 'var(--ink-secondary)', fontFamily: 'var(--font-mono)' }}>
+          Showing {filtered.length} of {QUESTION_BANK.length} reported questions
+        </span>
+        <button
+          id="bank-ai-generate-btn"
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={() => onGenerateSingleAi(category === 'all' ? 'dsa' : category, companyFilter === 'all' ? '' : companyFilter)}
+          disabled={generatingAi}
+        >
+          {generatingAi ? (
+            <>
+              <span className="spinner" style={{ borderColor: 'rgba(0,0,0,0.2)', borderTopColor: 'var(--ink-primary)' }} />
+              Pulling via AI...
+            </>
+          ) : (
+            <>
+              <Sparkles size={13} color="var(--accent)" />
+              {isLiveAi ? 'Pull Another Real Question via AI' : 'Connect AI Key for Fresh Questions'}
+            </>
+          )}
+        </button>
+      </div>
+
+      {/* Question Grid */}
+      {filtered.length === 0 ? (
+        <div className="empty-state">
+          <h3>No matching questions found</h3>
+          <p style={{ fontSize: 13.5, color: 'var(--ink-secondary)' }}>
+            Try clearing a filter or pull a fresh real-reported question via Live AI.
+          </p>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => {
+              setCategory('all');
+              setCompanyFilter('all');
+              setSourceFilter('all');
+              setDifficultyFilter('all');
+              setSearch('');
+            }}
+          >
+            Reset Filters
+          </button>
+        </div>
+      ) : (
+        <div className="bank-grid">
+          {filtered.map((q) => {
+            const diffClass = (q.difficulty || '').toLowerCase().includes('hard')
+              ? 'tag-diff-hard'
+              : (q.difficulty || '').toLowerCase().includes('med')
+              ? 'tag-diff-med'
+              : '';
+            const snippet = (q.prompt || '').replace(/[`#*]/g, '').split('\n')[0].slice(0, 150);
+
+            return (
+              <article key={q.id} className="bank-card">
+                <div className="bank-card-top">
+                  <span className="tag tag-accent">{catLabelMap[q.roundCategory] || q.type}</span>
+                  <span className={`tag ${diffClass}`}>{q.difficulty}</span>
+                  <span className="tag">{q.recency || 'Reported'}</span>
+                </div>
+
+                <h2 className="bank-card-title">{q.title}</h2>
+                <p className="bank-card-snippet">
+                  {snippet}
+                  {snippet.length >= 150 ? '…' : ''}
+                </p>
+
+                {/* Asked In Companies Tags */}
+                <div className="bank-meta-line">
+                  <span className="bank-meta-label">Asked in:</span>
+                  <div className="bank-company-tags">
+                    {(q.askedInCompanies || []).slice(0, 5).map((comp) => (
+                      <span key={comp} className="mini-company-tag">{comp}</span>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Source Platform + Practice Action */}
+                <div className="bank-card-footer">
+                  {q.sourceUrl ? (
+                    <a
+                      href={q.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="source-chip"
+                      title={q.sourceNote || q.sourcePlatform}
+                    >
+                      {q.sourcePlatform}
+                      <ExternalLink size={10} />
+                    </a>
+                  ) : (
+                    <span className="source-chip">{q.sourcePlatform || 'Community Report'}</span>
+                  )}
+
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => onPracticeQuestion(q)}
+                  >
+                    Practice
+                    <ArrowRight size={13} />
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </main>
+  );
+}
