@@ -108,12 +108,26 @@ async function callBrowserLLMJson({
   let parsed = null;
   let groundingSources = [];
   let usedWebSearch = false;
+  let usedModel = model;
 
   if (provider === 'gemini') {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const isGemini35Plus = /gemini-3\.[5-9]|gemini-4/i.test(model);
+    const candidateModels = Array.from(
+      new Set([model, 'gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.1-flash-lite'].filter(Boolean))
+    );
 
-    const sendGemini = async (withSearch) => {
+    const isTransientError = (err) => {
+      const msg = String(err?.message || '');
+      return /Gemini API (429|500|503|504):/i.test(msg) || /UNAVAILABLE|high demand|overloaded/i.test(msg);
+    };
+
+    const isMissingModelError = (err) => {
+      const msg = String(err?.message || '');
+      return /Gemini API 404:/i.test(msg);
+    };
+
+    const sendGemini = async (targetModel, withSearch) => {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const isGemini35Plus = /gemini-3\.[5-9]|gemini-4/i.test(targetModel);
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 50000);
       try {
@@ -150,21 +164,48 @@ async function callBrowserLLMJson({
       }
     };
 
-    if (useWebSearch) {
+    let lastGeminiErr = null;
+    let succeeded = false;
+
+    for (let i = 0; i < candidateModels.length; i += 1) {
+      const targetModel = candidateModels[i];
       try {
-        const groundedData = await sendGemini(true);
-        const groundedText = extractGeminiText(groundedData);
-        parsed = extractJson(groundedText);
-        usedWebSearch = true;
-        groundingSources = extractGeminiGroundingSources(groundedData);
-      } catch {
-        // Retry in structured JSON mode if search tool is unavailable on free-tier key or returned non-JSON prose
-        const fallbackData = await sendGemini(false);
-        parsed = extractJson(extractGeminiText(fallbackData));
+        if (useWebSearch && i === 0) {
+          try {
+            const groundedData = await sendGemini(targetModel, true);
+            parsed = extractJson(extractGeminiText(groundedData));
+            usedWebSearch = true;
+            groundingSources = extractGeminiGroundingSources(groundedData);
+            usedModel = targetModel;
+            succeeded = true;
+            break;
+          } catch (searchErr) {
+            if (isTransientError(searchErr) || isMissingModelError(searchErr)) {
+              throw searchErr;
+            }
+            const fallbackData = await sendGemini(targetModel, false);
+            parsed = extractJson(extractGeminiText(fallbackData));
+            usedModel = targetModel;
+            succeeded = true;
+            break;
+          }
+        } else {
+          const data = await sendGemini(targetModel, false);
+          parsed = extractJson(extractGeminiText(data));
+          usedModel = targetModel;
+          succeeded = true;
+          break;
+        }
+      } catch (err) {
+        lastGeminiErr = err;
+        if (!isTransientError(err) && !isMissingModelError(err)) {
+          throw err;
+        }
       }
-    } else {
-      const data = await sendGemini(false);
-      parsed = extractJson(extractGeminiText(data));
+    }
+
+    if (!succeeded) {
+      throw lastGeminiErr || new Error('All Gemini models are temporarily unavailable. Please try again in a moment.');
     }
   } else if (provider === 'openai') {
     const resp = await fetch('https://api.openai.com/v1/chat/completions', {
@@ -218,9 +259,9 @@ async function callBrowserLLMJson({
   }
 
   if (returnMeta) {
-    return { data: parsed, provider, model, groundingSources, usedWebSearch };
+    return { data: parsed, provider, model: usedModel, groundingSources, usedWebSearch };
   }
-  return { data: parsed, provider, model };
+  return { data: parsed, provider, model: usedModel };
 }
 
 export async function browserTestLlm(llmConfig) {

@@ -145,10 +145,23 @@ export async function callLLMJson({
     let usedWebSearch = false;
 
     if (provider === 'gemini') {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const isGemini35Plus = /gemini-3\.[5-9]|gemini-4/i.test(model);
+      const candidateModels = Array.from(
+        new Set([model, 'gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.1-flash-lite'].filter(Boolean))
+      );
 
-      const sendGemini = async (withSearch) => {
+      const isTransientError = (err) => {
+        const msg = String(err?.message || '');
+        return /Gemini API (429|500|503|504):/i.test(msg) || /UNAVAILABLE|high demand|overloaded/i.test(msg);
+      };
+
+      const isMissingModelError = (err) => {
+        const msg = String(err?.message || '');
+        return /Gemini API 404:/i.test(msg);
+      };
+
+      const sendGemini = async (targetModel, withSearch) => {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const isGemini35Plus = /gemini-3\.[5-9]|gemini-4/i.test(targetModel);
         const body = {
           systemInstruction: { parts: [{ text: withSearch ? `${systemPrompt}\n\nReturn ONLY a valid JSON object inside your final answer.` : systemPrompt }] },
           contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
@@ -168,25 +181,55 @@ export async function callLLMJson({
         });
         if (!resp.ok) {
           const errBody = await resp.text();
-          throw new Error(`Gemini API ${resp.status}: ${errBody.slice(0, 260)}`);
+          const err = new Error(`Gemini API ${resp.status}: ${errBody.slice(0, 260)}`);
+          err.status = resp.status;
+          throw err;
         }
         return resp.json();
       };
 
-      if (useWebSearch) {
+      let lastGeminiErr = null;
+      let succeeded = false;
+
+      for (let i = 0; i < candidateModels.length; i += 1) {
+        const targetModel = candidateModels[i];
         try {
-          const groundedData = await sendGemini(true);
-          parsed = extractJson(extractGeminiText(groundedData));
-          usedWebSearch = true;
-          groundingSources = extractGeminiGroundingSources(groundedData);
-        } catch {
-          // Safe fallback to non-grounded structured JSON mode if search tool isn't enabled on account/model or returned non-JSON prose
-          const fallbackData = await sendGemini(false);
-          parsed = extractJson(extractGeminiText(fallbackData));
+          if (useWebSearch && i === 0) {
+            try {
+              const groundedData = await sendGemini(targetModel, true);
+              parsed = extractJson(extractGeminiText(groundedData));
+              usedWebSearch = true;
+              groundingSources = extractGeminiGroundingSources(groundedData);
+              succeeded = true;
+              break;
+            } catch (searchErr) {
+              // If the model itself is overloaded (503/429) or missing (404), skip straight to next model
+              if (isTransientError(searchErr) || isMissingModelError(searchErr)) {
+                throw searchErr;
+              }
+              // Otherwise retry this same model in strict JSON mode (e.g. free-tier key lacks google_search or returned non-JSON prose)
+              const fallbackData = await sendGemini(targetModel, false);
+              parsed = extractJson(extractGeminiText(fallbackData));
+              succeeded = true;
+              break;
+            }
+          } else {
+            const data = await sendGemini(targetModel, false);
+            parsed = extractJson(extractGeminiText(data));
+            succeeded = true;
+            break;
+          }
+        } catch (err) {
+          lastGeminiErr = err;
+          if (!isTransientError(err) && !isMissingModelError(err)) {
+            throw err;
+          }
+          // Continue to next Gemini fallback model
         }
-      } else {
-        const data = await sendGemini(false);
-        parsed = extractJson(extractGeminiText(data));
+      }
+
+      if (!succeeded) {
+        throw lastGeminiErr || new Error('All Gemini models are temporarily unavailable. Please try again in a moment.');
       }
     } else if (provider === 'openai') {
       const resp = await fetch('https://api.openai.com/v1/chat/completions', {
