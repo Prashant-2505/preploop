@@ -355,6 +355,7 @@ app.post('/api/interview/evaluate-round', async (req, res) => {
     followUpHistory = [],
     hintsUsed = 0,
     elapsedSeconds = 0,
+    testResults = null,
     llmConfig,
   } = req.body || {};
 
@@ -370,6 +371,7 @@ app.post('/api/interview/evaluate-round', async (req, res) => {
         code,
         followUpHistory,
         hintsUsed,
+        testResults,
       })
     );
   }

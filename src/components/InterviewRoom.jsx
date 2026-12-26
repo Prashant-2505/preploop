@@ -22,6 +22,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ROUND_TYPES } from '../data/catalog';
 import { QUESTION_BANK, ROUND_BANK_CATEGORIES } from '../data/questionBank';
 import { api, formatFriendlyAiError, formatTime } from '../utils/api';
+import { getTestSuiteLabel, hasRunnableTests, runJsTestsInSandbox } from '../utils/jsTestRunner';
 import { CodeEditor } from './CodeEditor';
 import { SolutionTab } from './SolutionTab';
 import { VoiceDictationButton } from './VoiceDictationButton';
@@ -170,6 +171,20 @@ export function InterviewRoom({
   const [loadingFollowUp, setLoadingFollowUp] = useState(false);
   const [evaluating, setEvaluating] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
+  const [runningTests, setRunningTests] = useState(false);
+  const [testResults, setTestResults] = useState(null);
+
+  const canRunJsTests = hasRunnableTests(question?.id) && language === 'javascript';
+
+  const handleRunTests = async () => {
+    setRunningTests(true);
+    try {
+      const res = await runJsTestsInSandbox(question?.id, code);
+      setTestResults(res);
+    } finally {
+      setRunningTests(false);
+    }
+  };
 
   // Timer tick
   useEffect(() => {
@@ -267,6 +282,10 @@ export function InterviewRoom({
         followUpHistory: finalHistory,
         hintsUsed,
         elapsedSeconds,
+        testResults:
+          testResults && testResults.total > 0
+            ? { passed: testResults.passed, total: testResults.total }
+            : null,
         llmConfig,
       });
       onRoundEvaluated(roundIndex, {
@@ -643,6 +662,72 @@ export function InterviewRoom({
                 starterCodeMap={question?.starterCode}
                 label={isDesignRound ? 'API / Pseudocode' : 'Solution Code'}
               />
+
+              {canRunJsTests && (
+                <div className="test-bar">
+                  <div className="test-bar-info">
+                    <span className="test-bar-label">
+                      Browser Sandbox · <code>{getTestSuiteLabel(question?.id)}</code>
+                    </span>
+                    <span className="test-bar-sub">Runs locally — no API key required</span>
+                  </div>
+                  <button
+                    id="run-js-tests-btn"
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={handleRunTests}
+                    disabled={runningTests}
+                  >
+                    {runningTests ? (
+                      <>
+                        <span className="spinner" style={{ borderColor: 'rgba(0,0,0,0.2)', borderTopColor: 'var(--ink-primary)' }} />
+                        Running...
+                      </>
+                    ) : (
+                      <>
+                        <Play size={12} />
+                        Run Tests
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+
+              {testResults && canRunJsTests && (
+                <div className={`test-results-panel ${testResults.error ? 'err' : testResults.passed === testResults.total ? 'all-pass' : 'partial'}`}>
+                  {testResults.error ? (
+                    <div className="test-error-msg">{testResults.error}</div>
+                  ) : (
+                    <>
+                      <div className="test-summary-row">
+                        <strong>
+                          {testResults.passed}/{testResults.total} Test Cases Passed
+                        </strong>
+                        {typeof testResults.elapsedMs === 'number' && (
+                          <span className="test-elapsed">{testResults.elapsedMs} ms</span>
+                        )}
+                      </div>
+                      <div className="test-cases-list">
+                        {testResults.cases.map((tc, i) => (
+                          <div key={i} className={`test-case-row ${tc.pass ? 'pass' : 'fail'}`}>
+                            <div className="test-case-head">
+                              <span className="test-badge">{tc.pass ? 'PASS' : 'FAIL'}</span>
+                              <span className="test-case-name">{tc.name}</span>
+                              <span className="test-case-input">{tc.input}</span>
+                            </div>
+                            {!tc.pass && (
+                              <div className="test-case-diff">
+                                <span>Expected: <code>{JSON.stringify(tc.expected)}</code></span>
+                                <span>Actual: <code>{JSON.stringify(tc.actual)}</code></span>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           )}
 

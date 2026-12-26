@@ -62,6 +62,7 @@ export function fallbackEvaluateRound({
   code = '',
   followUpHistory = [],
   hintsUsed = 0,
+  testResults = null,
 }) {
   const answerText = (writtenAnswer || '').trim();
   const codeText = (code || '').trim();
@@ -95,9 +96,14 @@ export function fallbackEvaluateRound({
   if (hasEdgeCases) base += 0.45;
   if (hasComplexity && isCodeRound) base += 0.45;
   if (roundType === 'behavioral' && hasStar) base += 0.65;
+  const hasTests = testResults && Number(testResults.total) > 0;
+  if (hasTests) {
+    const passRate = testResults.passed / testResults.total;
+    base += passRate * 1.8 - (1 - passRate) * 1.2;
+  }
   base -= Math.min(hintsUsed, 2) * 0.35;
 
-  const overallScore = Number(clamp(base, 1.5, 9.4).toFixed(1));
+  const overallScore = Number(clamp(base, 1.5, 9.6).toFixed(1));
 
   // Build individual rubric scores around overallScore with realistic variance
   const rubricBreakdown = rubricWeights.map((dim) => {
@@ -124,6 +130,11 @@ export function fallbackEvaluateRound({
   });
 
   const strengths = [];
+  if (hasTests && testResults.passed === testResults.total) {
+    strengths.push(`All ${testResults.passed}/${testResults.total} sandboxed JavaScript test cases passed.`);
+  } else if (hasTests && testResults.passed > 0) {
+    strengths.push(`Passed ${testResults.passed}/${testResults.total} sandboxed JavaScript test cases.`);
+  }
   if (matchedKeywords.length >= 3) {
     strengths.push(`Addressed core technical concepts including: ${matchedKeywords.slice(0, 5).join(', ')}.`);
   }
@@ -144,6 +155,9 @@ export function fallbackEvaluateRound({
   }
 
   const gaps = [];
+  if (hasTests && testResults.passed < testResults.total) {
+    gaps.push(`Failed ${testResults.total - testResults.passed} of ${testResults.total} unit tests — check boundary inputs and return format.`);
+  }
   if (isCodeRound && codeLines < 8) {
     gaps.push('Solution lacks complete executable code — interviewers expect runnable core logic and helper handling.');
   }

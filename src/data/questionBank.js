@@ -4,6 +4,8 @@
  * when no fresh question generation is requested.
  */
 
+import { EXTRA_QUESTIONS } from './questionBankExtra.js';
+
 export const QUESTION_BANK = [
   // ================= DSA & PROBLEM SOLVING =================
   {
@@ -1822,6 +1824,9 @@ export const ROUND_BANK_CATEGORIES = [
   { id: 'domain_deep_dive', label: 'Domain Deep-Dive' },
   { id: 'behavioral', label: 'Behavioral / HM' },
 ];
+
+// Merge extended curated bank (total 50 real-reported questions)
+QUESTION_BANK.push(...EXTRA_QUESTIONS);
 
 // Enrich every question once on load so all views have guaranteed tags & source links
 QUESTION_BANK.forEach((q) => {

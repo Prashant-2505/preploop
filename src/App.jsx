@@ -536,11 +536,39 @@ export default function App() {
   };
 
   const handleGenerateSingleAi = async (roundCategory, companyName) => {
+    const companyLower = (companyName || '').trim().toLowerCase();
+    const sessionQuestionIds = new Set(
+      sessions.flatMap((s) => (s.rounds || []).map((r) => r.question?.id)).filter(Boolean)
+    );
+    if (activeSession) {
+      (activeSession.rounds || []).forEach((r) => {
+        if (r.question?.id) sessionQuestionIds.add(r.question.id);
+      });
+    }
+
+    const pickUnseenCurated = () => {
+      let pool = QUESTION_BANK.filter((q) => {
+        if (roundCategory && roundCategory !== 'all' && q.roundCategory !== roundCategory) return false;
+        if (companyLower && !(q.askedInCompanies || []).some((c) => c.toLowerCase().includes(companyLower))) return false;
+        return true;
+      });
+      if (pool.length === 0 && roundCategory && roundCategory !== 'all') {
+        pool = QUESTION_BANK.filter((q) => q.roundCategory === roundCategory);
+      }
+      if (pool.length === 0) pool = QUESTION_BANK;
+      const unseen = pool.filter((q) => !sessionQuestionIds.has(q.id));
+      const candidates = unseen.length > 0 ? unseen : pool;
+      return candidates[Math.floor(Math.random() * candidates.length)];
+    };
+
     if (!isLiveAi) {
-      setBankAiError('Connect a Gemini, OpenAI, or Claude API key in AI Settings to pull fresh questions from LeetCode Discuss, GeeksforGeeks & Code360.');
-      setSettingsOpen(true);
+      const picked = pickUnseenCurated();
+      if (picked) {
+        await handlePracticeQuestion(picked);
+      }
       return;
     }
+
     setStarting(true);
     setGlobalError('');
     setBankAiError('');
@@ -577,7 +605,9 @@ export default function App() {
       if (res?.question?.title) {
         await handlePracticeQuestion({ ...res.question, roundCategory });
       } else {
-        setBankAiError('AI returned an incomplete question response. Please try again.');
+        setBankAiError('AI returned an incomplete question response — loading an unseen curated question instead.');
+        const picked = pickUnseenCurated();
+        if (picked) await handlePracticeQuestion(picked);
       }
     } catch (err) {
       console.warn('[bank-ai-pull] failed:', err?.message);

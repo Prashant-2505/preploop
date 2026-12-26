@@ -62,6 +62,7 @@ export function localEvaluateRound({
   code = '',
   followUpHistory = [],
   hintsUsed = 0,
+  testResults = null,
 }) {
   const roundType = round?.type || 'dsa';
   const answerText = writtenAnswer.trim();
@@ -94,9 +95,14 @@ export function localEvaluateRound({
   if (hasEdgeCases) base += 0.45;
   if (hasComplexity && isCodeRound) base += 0.45;
   if (roundType === 'behavioral' && hasStar) base += 0.65;
+  const hasTests = testResults && Number(testResults.total) > 0;
+  if (hasTests) {
+    const passRate = testResults.passed / testResults.total;
+    base += passRate * 1.8 - (1 - passRate) * 1.2;
+  }
   base -= Math.min(hintsUsed, 2) * 0.35;
 
-  const overallScore = Number(clamp(base, 1.5, 9.4).toFixed(1));
+  const overallScore = Number(clamp(base, 1.5, 9.6).toFixed(1));
 
   const rubricBreakdown = rubricWeights.map((dim) => {
     let delta = 0;
@@ -122,6 +128,11 @@ export function localEvaluateRound({
   });
 
   const strengths = [];
+  if (hasTests && testResults.passed === testResults.total) {
+    strengths.push(`All ${testResults.passed}/${testResults.total} sandboxed JavaScript test cases passed.`);
+  } else if (hasTests && testResults.passed > 0) {
+    strengths.push(`Passed ${testResults.passed}/${testResults.total} sandboxed JavaScript test cases.`);
+  }
   if (matchedKeywords.length >= 3) {
     strengths.push(`Addressed core technical concepts including: ${matchedKeywords.slice(0, 5).join(', ')}.`);
   }
@@ -136,6 +147,9 @@ export function localEvaluateRound({
   if (!strengths.length) strengths.push('Submitted an initial response covering the basic direction of the problem.');
 
   const gaps = [];
+  if (hasTests && testResults.passed < testResults.total) {
+    gaps.push(`Failed ${testResults.total - testResults.passed} of ${testResults.total} unit tests — check boundary inputs and return format.`);
+  }
   if (isCodeRound && codeLines < 8) gaps.push('Solution lacks complete executable code — include working core logic.');
   if (isCodeRound && !hasComplexity) gaps.push('Missing explicit worst-case time and space complexity analysis.');
   if (missedKeywords.length > 0) gaps.push(`Important concepts not clearly covered: ${missedKeywords.slice(0, 5).join(', ')}.`);

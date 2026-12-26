@@ -166,7 +166,7 @@ export function RoundBankView({
           ) : (
             <>
               <Sparkles size={13} color="var(--accent)" />
-              {isLiveAi ? 'Pull Another Real Question via AI' : 'Connect AI Key for Fresh Questions'}
+              {isLiveAi ? 'Pull Another Real Question via AI' : 'Load Unseen Real Question'}
             </>
           )}
         </button>

@@ -1,9 +1,11 @@
 import { SOLUTIONS_PART_1 } from './solutionsPart1.js';
 import { SOLUTIONS_PART_2 } from './solutionsPart2.js';
+import { SOLUTIONS_PART_3 } from './solutionsPart3.js';
 
 export const SOLUTIONS_BY_ID = {
   ...SOLUTIONS_PART_1,
   ...SOLUTIONS_PART_2,
+  ...SOLUTIONS_PART_3,
 };
 
 export function getSolutionForQuestion(question) {

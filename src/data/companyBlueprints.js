@@ -16,6 +16,8 @@ export const FEATURED_COMPANIES = [
   'Swiggy',
   'PhonePe',
   'Meesho',
+  'Meta',
+  'CRED',
 ];
 
 export const COMPANY_BLUEPRINTS = {
@@ -127,6 +129,116 @@ export const COMPANY_BLUEPRINTS = {
       { roundNumber: 2, type: 'lld', label: 'Round 2 · Machine Coding / Domain Design', durationMin: 50, note: 'Live screen-share coding focused on speed, clean modularity, and state handling.' },
       { roundNumber: 3, type: 'system_design', label: 'Round 3 · Hyperlocal Scale / HLD', durationMin: 45, note: 'Live order tracking, dispatch latency, surge traffic, and caching.' },
       { roundNumber: 4, type: 'behavioral', label: 'Round 4 · EM / VP Culture & Motivation', durationMin: 35, note: 'High ownership, expectations, product thinking, and long-term fit.' },
+    ],
+  },
+  atlassian: {
+    company: 'Atlassian',
+    trackId: 'startup',
+    reportedWindow: '2025–2026 Reports',
+    sources: [
+      { platform: 'LeetCode Discuss', label: 'Atlassian P40/P50 Loop (2025)', url: 'https://leetcode.com/discuss/interview-experience/' },
+      { platform: 'GeeksforGeeks', label: 'Atlassian SDE Experiences', url: 'https://www.geeksforgeeks.org/category/experiences/interview-experiences/' },
+    ],
+    summary: 'Heavy emphasis on modular Code Design (clean extensible classes + unit tests), Data Structures, scalable HLD, and Atlassian Values & Management collaboration rounds.',
+    rounds: [
+      { roundNumber: 1, type: 'dsa', label: 'Round 1 · Data Structures & Practical Coding', durationMin: 50, note: 'Reported: Rate limiter, voting/rank elections, file collection sizes, plus clean modular code.' },
+      { roundNumber: 2, type: 'lld', label: 'Round 2 · Code Design (OOP + Edge Cases)', durationMin: 60, note: 'Reported: Snake game, router middleware, agent rating system with clean interfaces & tests.' },
+      { roundNumber: 3, type: 'system_design', label: 'Round 3 · High-Level System Design (HLD)', durationMin: 55, note: 'Reported: Collaborative spreadsheets, color/tagging service, or multi-tenant notification platform.' },
+      { roundNumber: 4, type: 'behavioral', label: 'Round 4 · Values & Hiring Manager', durationMin: 45, note: 'Deep probing on Atlassian values, open collaboration, conflict, and mentoring impact.' },
+    ],
+  },
+  uber: {
+    company: 'Uber',
+    trackId: 'faang',
+    reportedWindow: '2025–2026 Reports',
+    sources: [
+      { platform: 'LeetCode Discuss', label: 'Uber SDE-2 Backend Loop (2025)', url: 'https://leetcode.com/discuss/post/7193626/uber-sde-2-backend-interview-exp-by-anon-i2r9/' },
+    ],
+    summary: 'Known for hard algorithmic coding, concurrency/machine coding, geo-distributed real-time HLD (dispatch, maps, Surge), and high-bar HM engineering depth.',
+    rounds: [
+      { roundNumber: 1, type: 'dsa', label: 'Round 1 · Hard DSA & Problem Solving', durationMin: 50, note: 'Reported: Graphs, shortest paths, intervals, or segment tree problems with strict optimal complexity.' },
+      { roundNumber: 2, type: 'lld', label: 'Round 2 · Low-Level Design & Concurrency', durationMin: 55, note: 'Reported: Thread-safe task scheduler, pub-sub queue, or cab dispatch matching engine.' },
+      { roundNumber: 3, type: 'system_design', label: 'Round 3 · Real-Time Geo HLD', durationMin: 55, note: 'Reported: Uber Eats geo-search, live rider tracking, quadtree/geohash, and surge pricing.' },
+      { roundNumber: 4, type: 'behavioral', label: 'Round 4 · Hiring Manager & Architecture Review', durationMin: 45, note: 'End-to-end production ownership, hard trade-offs, incidents, and cross-org leadership.' },
+    ],
+  },
+  swiggy: {
+    company: 'Swiggy',
+    trackId: 'indian_product',
+    reportedWindow: '2025–2026 Reports',
+    sources: [
+      { platform: 'LeetCode Discuss', label: 'Swiggy SDE-2 Experiences', url: 'https://leetcode.com/discuss/interview-experience/7197132/' },
+      { platform: 'Naukri Code360', label: 'Swiggy Interview Experiences', url: 'https://www.naukri.com/code360/interview-experiences' },
+    ],
+    summary: 'Structured around a practical Machine Coding round (extensible runnable code), PS/DS fundamentals, hyperlocal HLD, and HM ownership discussion.',
+    rounds: [
+      { roundNumber: 1, type: 'lld', label: 'Round 1 · Machine Coding (Extensible App)', durationMin: 60, note: 'Reported: Food order assignment, coupon engine, or Splitwise with clean entities & driver demo.' },
+      { roundNumber: 2, type: 'dsa', label: 'Round 2 · PS/DS Problem Solving', durationMin: 45, note: 'Reported: Graphs/BFS, sliding windows, trees, and dry-run complexity analysis.' },
+      { roundNumber: 3, type: 'system_design', label: 'Round 3 · Hyperlocal System Design (HLD)', durationMin: 50, note: 'Reported: Live order tracking, rider dispatch fan-out, and flash-sale peak caching.' },
+      { roundNumber: 4, type: 'behavioral', label: 'Round 4 · Hiring Manager & Tech Depth', durationMin: 40, note: 'Past scaling challenges, on-call incidents, ownership, and product instincts.' },
+    ],
+  },
+  phonepe: {
+    company: 'PhonePe',
+    trackId: 'indian_product',
+    reportedWindow: '2025–2026 Reports',
+    sources: [
+      { platform: 'GeeksforGeeks', label: 'PhonePe Interview Experiences', url: 'https://www.geeksforgeeks.org/category/experiences/interview-experiences/' },
+      { platform: 'Naukri Code360', label: 'PhonePe Community Reports', url: 'https://www.naukri.com/code360/interview-experiences' },
+    ],
+    summary: 'High fintech rigor: modular Machine Coding with concurrency safety, strong PS/DS, payments/ledger consistency HLD, and DB/OS deep-dive.',
+    rounds: [
+      { roundNumber: 1, type: 'lld', label: 'Round 1 · Machine Coding (Fintech/Platform)', durationMin: 60, note: 'Reported: In-memory wallet, queue/broker, or expense ledger with concurrency & clean layering.' },
+      { roundNumber: 2, type: 'dsa', label: 'Round 2 · PS/DS & Optimization', durationMin: 45, note: 'Reported: Heaps, intervals, DP, binary search on answer, and boundary correctness.' },
+      { roundNumber: 3, type: 'system_design', label: 'Round 3 · Payments & Reliability HLD', durationMin: 55, note: 'Idempotency, double-entry ledger, reconciliation, multi-PSP failover, and webhook DLQs.' },
+      { roundNumber: 4, type: 'behavioral', label: 'Round 4 · Hiring Manager & Culture', durationMin: 40, note: 'High-stakes reliability decisions, ambiguity, and deep project architecture.' },
+    ],
+  },
+  meesho: {
+    company: 'Meesho',
+    trackId: 'indian_product',
+    reportedWindow: '2025–2026 Reports',
+    sources: [
+      { platform: 'GeeksforGeeks', label: 'Meesho SDE Experiences', url: 'https://www.geeksforgeeks.org/category/experiences/interview-experiences/' },
+      { platform: 'Naukri Code360', label: 'Meesho Community Reports', url: 'https://www.naukri.com/code360/interview-experiences' },
+    ],
+    summary: 'Balanced e-commerce scale loop mixing Machine Coding, medium-hard DSA, high-traffic HLD (catalog, inventory, flash sales), and HM impact probing.',
+    rounds: [
+      { roundNumber: 1, type: 'lld', label: 'Round 1 · Machine Coding & LLD', durationMin: 60, note: 'Reported: Inventory reservation, Splitwise, or e-commerce cart/pricing with clean OOP.' },
+      { roundNumber: 2, type: 'dsa', label: 'Round 2 · PS/DS Coding', durationMin: 45, note: 'Reported: Arrays/hashing, sliding window, greedy intervals, and tree traversals.' },
+      { roundNumber: 3, type: 'system_design', label: 'Round 3 · E-Commerce Scale HLD', durationMin: 50, note: 'Flash-sale overselling prevention, catalog search, caching, and order state machines.' },
+      { roundNumber: 4, type: 'behavioral', label: 'Round 4 · Hiring Manager & Ownership', durationMin: 35, note: 'Data-driven product impact, conflict resolution, and scaling trade-offs.' },
+    ],
+  },
+  meta: {
+    company: 'Meta',
+    trackId: 'faang',
+    reportedWindow: '2025–2026 Reports',
+    sources: [
+      { platform: 'LeetCode Discuss', label: 'Meta E4/E5 Loop Patterns', url: 'https://leetcode.com/discuss/interview-experience/' },
+    ],
+    summary: 'Fast-paced loops emphasizing 2 clean bug-free coding problems per 45-min round, pragmatic product/infra HLD, and structured behavioral ownership.',
+    rounds: [
+      { roundNumber: 1, type: 'dsa', label: 'Round 1 · Coding Screen (2 Mediums)', durationMin: 45, note: 'Speed + dry-run accuracy: arrays, strings, trees, BFS/DFS, and clean edge-case checks.' },
+      { roundNumber: 2, type: 'dsa', label: 'Round 2 · Coding Deep-Dive (2 Problems)', durationMin: 45, note: 'Optimal time/space with crisp line-by-line verification without relying on IDE execution.' },
+      { roundNumber: 3, type: 'system_design', label: 'Round 3 · Product / Infra System Design (HLD)', durationMin: 45, note: 'News feed, live comments, rate limiting, or real-time collaborative UI architecture.' },
+      { roundNumber: 4, type: 'behavioral', label: 'Round 4 · Behavioral (Jedi / Leadership)', durationMin: 45, note: 'Driving clarity in ambiguity, resolving disagreements, and delivering measurable growth.' },
+    ],
+  },
+  cred: {
+    company: 'CRED',
+    trackId: 'indian_product',
+    reportedWindow: '2025–2026 Reports',
+    sources: [
+      { platform: 'Naukri Code360', label: 'CRED Interview Experiences', url: 'https://www.naukri.com/code360/interview-experiences' },
+      { platform: 'LeetCode Discuss', label: 'CRED Backend/UI Reports', url: 'https://leetcode.com/discuss/interview-experience/' },
+    ],
+    summary: 'Sharp engineering craft focus: real-world Machine Coding & API rigor, deep database/distributed internals, high-trust fintech HLD, and pragmatic HM fit.',
+    rounds: [
+      { roundNumber: 1, type: 'lld', label: 'Round 1 · Machine Coding & Craft', durationMin: 60, note: 'Reported: Wallet/rewards ledger, cache, or rule engine with clean tests & extensibility.' },
+      { roundNumber: 2, type: 'domain_deep_dive', label: 'Round 2 · DB Internals & Practical Coding', durationMin: 50, note: 'MVCC, indexing, idempotent webhooks, async retries, and concurrency safety.' },
+      { roundNumber: 3, type: 'system_design', label: 'Round 3 · High-Trust Fintech HLD', durationMin: 50, note: 'Bill payments, fraud/risk checks, audit logs, and zero-data-loss pipelines.' },
+      { roundNumber: 4, type: 'behavioral', label: 'Round 4 · Hiring Manager & Craft Bar', durationMin: 40, note: 'Engineering taste, deep ownership, incidents handled, and product polish.' },
     ],
   },
 };
