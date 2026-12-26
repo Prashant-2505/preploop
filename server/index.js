@@ -332,9 +332,9 @@ ${priorThread || '(none yet)'}`;
       engine: `${config.provider}:${config.model}`,
     });
   } catch (err) {
-    // Graceful fallback while surfacing real error detail
+    console.error(`[followup] ${config.provider}:${config.model} failed:`, err.message);
     const fb = fallbackFollowUp({ question, writtenAnswer, code, followUpHistory });
-    res.json({ ...fb, notice: `Live AI call failed (${err.message}); used fallback follow-up.` });
+    res.json({ ...fb, notice: 'Live AI was unavailable — used a standard follow-up question instead.' });
   }
 });
 
@@ -435,6 +435,7 @@ ${thread || '(none)'}`;
       engine: `${config.provider}:${config.model}`,
     });
   } catch (err) {
+    console.error(`[evaluate-round] ${config.provider}:${config.model} failed:`, err.message);
     const fb = fallbackEvaluateRound({
       question,
       roundType: round?.type,
@@ -445,7 +446,7 @@ ${thread || '(none)'}`;
       followUpHistory,
       hintsUsed,
     });
-    res.json({ ...fb, notice: `Live AI grading failed (${err.message}); used fallback rubric engine.` });
+    res.json({ ...fb, notice: 'Live AI grading was temporarily unavailable — scored with the built-in rubric engine instead.' });
   }
 });
 
@@ -493,8 +494,9 @@ ${roundsSummary}`;
     const report = await callLLMJson({ config, systemPrompt, userPrompt, temperature: 0.3, maxTokens: 1600 });
     res.json({ ...report, engine: `${config.provider}:${config.model}` });
   } catch (err) {
+    console.error(`[evaluate-final] ${config.provider}:${config.model} failed:`, err.message);
     const fb = fallbackEvaluateFinal({ session, roundEvaluations });
-    res.json({ ...fb, notice: `Live AI synthesis failed (${err.message}); used fallback committee summary.` });
+    res.json({ ...fb, notice: 'Live AI summary was temporarily unavailable — generated your scorecard with the built-in rubric engine.' });
   }
 });
 

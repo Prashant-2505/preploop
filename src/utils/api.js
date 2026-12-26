@@ -230,3 +230,45 @@ export function formatTime(seconds = 0) {
   const rem = s % 60;
   return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
 }
+
+export function formatFriendlyAiError(
+  err,
+  fallback = 'Something went wrong while contacting the AI service. Please try again.'
+) {
+  const msg = String(err?.message || err || '').trim();
+  const lower = msg.toLowerCase();
+
+  if (!msg) return fallback;
+  if (lower.includes('api key is required') || lower.includes('enter your gemini') || lower.includes('add your gemini')) {
+    return 'Add your Gemini, OpenAI, or Claude API key in AI Settings to use this feature.';
+  }
+  if (lower.includes('api_key_invalid') || lower.includes('invalid api key') || lower.includes(' 401') || lower.includes(' 403') || lower.includes('unauthorized')) {
+    return 'Your API key looks invalid or unauthorized. Please check it in AI Settings.';
+  }
+  if (lower.includes(' 429') || lower.includes('quota') || lower.includes('rate limit') || lower.includes('resource_exhausted')) {
+    return 'Your API key hit a temporary rate limit. Please wait a moment and try again.';
+  }
+  if (lower.includes(' 503') || lower.includes('unavailable') || lower.includes('high demand') || lower.includes('overloaded')) {
+    return 'The AI model is temporarily busy right now. Please try again in a moment.';
+  }
+  if (lower.includes(' 404') || lower.includes('no longer available') || lower.includes('not found')) {
+    return 'The selected AI model is unavailable. Leave Model ID blank in AI Settings to use the default.';
+  }
+  if (lower.includes('abort') || lower.includes('timeout') || lower.includes('timed out')) {
+    return 'The AI request took too long and timed out. Please try again.';
+  }
+  if (
+    lower.includes('json') ||
+    lower.includes('control character') ||
+    lower.includes('unexpected token') ||
+    lower.includes('unexpectedly formatted') ||
+    lower.includes('empty response') ||
+    lower.includes('syntaxerror')
+  ) {
+    return fallback;
+  }
+  if (msg.length > 140 || msg.includes('{') || msg.includes('line ')) {
+    return fallback;
+  }
+  return msg;
+}

@@ -21,7 +21,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { ROUND_TYPES } from '../data/catalog';
 import { QUESTION_BANK, ROUND_BANK_CATEGORIES } from '../data/questionBank';
-import { api, formatTime } from '../utils/api';
+import { api, formatFriendlyAiError, formatTime } from '../utils/api';
 import { CodeEditor } from './CodeEditor';
 import { SolutionTab } from './SolutionTab';
 import { VoiceDictationButton } from './VoiceDictationButton';
@@ -238,7 +238,10 @@ export function InterviewRoom({
       setPendingFollowUp(res);
       if (res.notice) setStatusMessage(res.notice);
     } catch (err) {
-      setStatusMessage(err.message);
+      console.warn('[followup] failed:', err?.message);
+      setStatusMessage(
+        formatFriendlyAiError(err, "Couldn't generate a follow-up question right now. Please try again.")
+      );
     } finally {
       setLoadingFollowUp(false);
     }
@@ -277,7 +280,10 @@ export function InterviewRoom({
         },
       });
     } catch (err) {
-      setStatusMessage(`Evaluation failed: ${err.message}`);
+      console.warn('[evaluate-round] failed:', err?.message);
+      setStatusMessage(
+        formatFriendlyAiError(err, "Couldn't evaluate this round right now. Please try again.")
+      );
     } finally {
       setEvaluating(false);
     }

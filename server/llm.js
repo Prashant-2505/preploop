@@ -58,9 +58,79 @@ export function resolveLLMConfig(requestConfig = {}) {
   };
 }
 
+function sanitizeJsonControlChars(input) {
+  let out = '';
+  let inString = false;
+  let escaped = false;
+
+  for (let i = 0; i < input.length; i += 1) {
+    const ch = input[i];
+    const code = input.charCodeAt(i);
+
+    if (inString) {
+      if (escaped) {
+        out += ch;
+        escaped = false;
+        continue;
+      }
+      if (ch === '\\') {
+        out += ch;
+        escaped = true;
+        continue;
+      }
+      if (ch === '"') {
+        out += ch;
+        inString = false;
+        continue;
+      }
+      if (code < 0x20) {
+        if (ch === '\n') out += '\\n';
+        else if (ch === '\r') out += '\\r';
+        else if (ch === '\t') out += '\\t';
+        else out += `\\u${code.toString(16).padStart(4, '0')}`;
+        continue;
+      }
+      out += ch;
+    } else {
+      if (ch === '"') inString = true;
+      out += ch;
+    }
+  }
+  return out;
+}
+
+function stripTrailingCommasOutsideStrings(input) {
+  let out = '';
+  let inString = false;
+  let escaped = false;
+
+  for (let i = 0; i < input.length; i += 1) {
+    const ch = input[i];
+    if (inString) {
+      out += ch;
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      continue;
+    }
+    if (ch === ',') {
+      let j = i + 1;
+      while (j < input.length && /\s/.test(input[j])) j += 1;
+      if (input[j] === '}' || input[j] === ']') continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
 export function extractJson(rawText) {
   if (!rawText || typeof rawText !== 'string') {
-    throw new Error('LLM returned an empty response');
+    throw new Error('The AI service returned an empty response. Please try again.');
   }
   const trimmed = rawText.trim();
   const candidates = [trimmed];
@@ -76,19 +146,18 @@ export function extractJson(rawText) {
 
   let lastErr = null;
   for (const cand of candidates) {
-    try {
-      return JSON.parse(cand);
-    } catch (err) {
-      lastErr = err;
-    }
-    try {
-      // Remove trailing commas before } or ] that LLMs occasionally emit
-      return JSON.parse(cand.replace(/,\s*([}\]])/g, '$1'));
-    } catch (err) {
-      lastErr = err;
+    const sanitized = sanitizeJsonControlChars(cand);
+    const cleaned = stripTrailingCommasOutsideStrings(sanitized);
+    for (const attempt of [cand, sanitized, cleaned]) {
+      try {
+        return JSON.parse(attempt);
+      } catch (err) {
+        lastErr = err;
+      }
     }
   }
-  throw new Error(`Could not parse structured JSON from LLM response (${lastErr?.message || 'invalid format'})`);
+  console.error('[extractJson] Failed to parse LLM output:', lastErr?.message);
+  throw new Error('The AI returned an unexpectedly formatted response. Please try again.');
 }
 
 function extractGeminiGroundingSources(data) {

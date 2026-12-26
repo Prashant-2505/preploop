@@ -1,6 +1,6 @@
 import { CheckCircle2, KeyRound, Sparkles, X, AlertCircle } from 'lucide-react';
 import { useState } from 'react';
-import { api } from '../utils/api';
+import { api, formatFriendlyAiError } from '../utils/api';
 
 const PROVIDERS = [
   { id: 'auto', label: 'Auto (Use env key if set, else rubric fallback)' },
@@ -28,7 +28,11 @@ export function SettingsModal({ open, onClose, llmConfig, onSave, serverHealth }
       const res = await api.testLlm(draft);
       setTestResult({ ok: true, msg: `Connected to ${res.provider} (${res.model}) via ${res.source}.` });
     } catch (err) {
-      setTestResult({ ok: false, msg: err.message });
+      console.warn('[test-llm] failed:', err?.message);
+      setTestResult({
+        ok: false,
+        msg: formatFriendlyAiError(err, 'Could not connect to the AI provider. Please double-check your API key and model.'),
+      });
     } finally {
       setTesting(false);
     }

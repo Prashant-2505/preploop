@@ -13,7 +13,7 @@ import { SetupView } from './components/SetupView';
 import { getDomainById, getRoleById, getTrackById, ROUND_TYPES } from './data/catalog';
 import { QUESTION_BANK, selectQuestionForRound } from './data/questionBank';
 import { auth, signInWithGoogle, signOutUser } from './firebase';
-import { api, loadLlmConfig, saveLlmConfig } from './utils/api';
+import { api, formatFriendlyAiError, loadLlmConfig, saveLlmConfig } from './utils/api';
 import {
   deleteUserSession,
   saveUserProfile,
@@ -227,7 +227,13 @@ export default function App() {
         setSetupConfig((prev) => ({ ...prev, selectedRoundNumbers: [] }));
       }
     } catch (err) {
-      setLoopError(`Could not fetch live AI loop (${err.message}). Using closest blueprint instead.`);
+      console.warn('[generate-loop] fallback:', err?.message);
+      setLoopError(
+        formatFriendlyAiError(
+          err,
+          "Couldn't fetch a custom AI loop right now — using the closest reported blueprint instead."
+        )
+      );
     } finally {
       setFetchingLoop(false);
     }
@@ -274,7 +280,8 @@ export default function App() {
         });
         if (res?.question) return res.question;
       } catch (err) {
-        setGlobalError(`Live question generation fell back to curated bank (${err.message}).`);
+        console.warn('[generate-question] fell back to curated bank:', err?.message);
+        setGlobalError("Couldn't generate a fresh AI question right now — loaded a curated real-reported question instead.");
       }
     }
     return selectQuestionForRound({
@@ -573,7 +580,13 @@ export default function App() {
         setBankAiError('AI returned an incomplete question response. Please try again.');
       }
     } catch (err) {
-      setBankAiError(`Live AI question pull failed: ${err.message}`);
+      console.warn('[bank-ai-pull] failed:', err?.message);
+      setBankAiError(
+        formatFriendlyAiError(
+          err,
+          "Couldn't pull a fresh AI question right now. Please try again in a moment."
+        )
+      );
     } finally {
       setStarting(false);
     }

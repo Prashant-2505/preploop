@@ -12,7 +12,7 @@ import {
 import { useMemo, useState } from 'react';
 import { LANGUAGES } from '../data/catalog';
 import { getSolutionForQuestion } from '../data/solutions';
-import { api } from '../utils/api';
+import { api, formatFriendlyAiError } from '../utils/api';
 
 export function SolutionTab({
   question,
@@ -87,7 +87,13 @@ export function SolutionTab({
         setRevealed(true);
       }
     } catch (err) {
-      setError(err.message);
+      console.warn('[generate-solution] failed:', err?.message);
+      setError(
+        formatFriendlyAiError(
+          err,
+          "Couldn't generate a custom-language solution right now. Please try again."
+        )
+      );
     } finally {
       setGenerating(false);
     }
