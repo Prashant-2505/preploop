@@ -157,6 +157,7 @@ Search LeetCode Discuss, GeeksforGeeks interview experiences, and Coding Ninjas 
       },
     });
   } catch (err) {
+    console.error(`[generate-loop] ${config.provider}:${config.model} failed:`, err.message);
     res.status(502).json({ ok: false, error: err.message });
   }
 });
@@ -184,6 +185,7 @@ Return STRICT JSON matching this schema exactly:
   "difficulty": "Easy-Medium | Medium | Medium-Hard | Hard",
   "recency": "2025–2026 Reported Pattern",
   "reportedCompany": "${targetCompany || companyTrack?.label}",
+  "askedInCompanies": ["Company1", "Company2"],
   "sourcePlatform": "LeetCode Discuss | GeeksforGeeks | Coding Ninjas / Code360 | Community Report",
   "sourceNote": "1 concise sentence describing which recent interview pattern/report inspired this prompt",
   "companiesHint": "Relevant companies matching the chosen style track",
@@ -210,7 +212,7 @@ Return STRICT JSON matching this schema exactly:
       systemPrompt,
       userPrompt,
       temperature: 0.5,
-      maxTokens: 2200,
+      maxTokens: 4096,
       useWebSearch: true,
       returnMeta: true,
     });
@@ -224,6 +226,9 @@ Return STRICT JSON matching this schema exactly:
         ...generated,
         id: generated.id || `ai-${Date.now()}`,
         type: round?.type || generated.type || 'dsa',
+        askedInCompanies: Array.isArray(generated.askedInCompanies) && generated.askedInCompanies.length > 0
+          ? generated.askedInCompanies
+          : targetCompany ? [targetCompany] : [],
         recency: usedWebSearch ? 'Live Web-Grounded' : '2026 Live AI',
         sourcePlatform: primarySource?.platform || generated.sourcePlatform || 'AI Synthesized Report',
         sourceUrl: primarySource?.url || '',
@@ -232,6 +237,7 @@ Return STRICT JSON matching this schema exactly:
       },
     });
   } catch (err) {
+    console.error(`[generate-question] ${config.provider}:${config.model} failed:`, err.message);
     res.status(502).json({ ok: false, error: err.message });
   }
 });

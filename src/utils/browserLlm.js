@@ -33,20 +33,39 @@ function extractJson(rawText) {
     throw new Error('LLM returned an empty response');
   }
   const trimmed = rawText.trim();
-  try {
-    return JSON.parse(trimmed);
-  } catch {
-    const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-    if (fenceMatch) {
-      return JSON.parse(fenceMatch[1].trim());
-    }
-    const firstBrace = trimmed.indexOf('{');
-    const lastBrace = trimmed.lastIndexOf('}');
-    if (firstBrace !== -1 && lastBrace > firstBrace) {
-      return JSON.parse(trimmed.slice(firstBrace, lastBrace + 1));
-    }
-    throw new Error('Could not parse structured JSON from LLM response');
+  const candidates = [trimmed];
+
+  const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenceMatch) candidates.push(fenceMatch[1].trim());
+
+  const firstBrace = trimmed.indexOf('{');
+  const lastBrace = trimmed.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    candidates.push(trimmed.slice(firstBrace, lastBrace + 1));
   }
+
+  let lastErr = null;
+  for (const cand of candidates) {
+    try {
+      return JSON.parse(cand);
+    } catch (err) {
+      lastErr = err;
+    }
+    try {
+      return JSON.parse(cand.replace(/,\s*([}\]])/g, '$1'));
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw new Error(`Could not parse structured JSON from LLM response (${lastErr?.message || 'invalid format'})`);
+}
+
+function extractGeminiText(data) {
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  return parts
+    .filter((p) => !p?.thought && typeof p?.text === 'string')
+    .map((p) => p.text)
+    .join('');
 }
 
 function extractGeminiGroundingSources(data) {
@@ -86,57 +105,67 @@ async function callBrowserLLMJson({
     throw new Error('Enter your Gemini, OpenAI, or Anthropic API key in AI Settings first.');
   }
 
-  let rawText = '';
+  let parsed = null;
   let groundingSources = [];
   let usedWebSearch = false;
 
   if (provider === 'gemini') {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const isGemini35Plus = /gemini-3\.[5-9]|gemini-4/i.test(model);
 
     const sendGemini = async (withSearch) => {
-      const resp = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [
-              {
-                text: withSearch
-                  ? `${systemPrompt}\n\nReturn ONLY a valid JSON object inside your final answer.`
-                  : systemPrompt,
-              },
-            ],
-          },
-          contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-          generationConfig: {
-            temperature,
-            maxOutputTokens: maxTokens,
-            ...(withSearch ? {} : { responseMimeType: 'application/json' }),
-          },
-          ...(withSearch ? { tools: [{ google_search: {} }] } : {}),
-        }),
-      });
-      if (!resp.ok) {
-        const errBody = await resp.text();
-        throw new Error(`Gemini API ${resp.status}: ${errBody.slice(0, 260)}`);
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 50000);
+      try {
+        const resp = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [
+                {
+                  text: withSearch
+                    ? `${systemPrompt}\n\nReturn ONLY a valid JSON object inside your final answer.`
+                    : systemPrompt,
+                },
+              ],
+            },
+            contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+            generationConfig: {
+              ...(isGemini35Plus ? {} : { temperature }),
+              maxOutputTokens: Math.max(maxTokens, 2048),
+              ...(withSearch ? {} : { responseMimeType: 'application/json' }),
+            },
+            ...(withSearch ? { tools: [{ google_search: {} }] } : {}),
+          }),
+        });
+        if (!resp.ok) {
+          const errBody = await resp.text();
+          throw new Error(`Gemini API ${resp.status}: ${errBody.slice(0, 260)}`);
+        }
+        return resp.json();
+      } finally {
+        clearTimeout(timeoutId);
       }
-      return resp.json();
     };
 
-    let data;
     if (useWebSearch) {
       try {
-        data = await sendGemini(true);
+        const groundedData = await sendGemini(true);
+        const groundedText = extractGeminiText(groundedData);
+        parsed = extractJson(groundedText);
         usedWebSearch = true;
-        groundingSources = extractGeminiGroundingSources(data);
+        groundingSources = extractGeminiGroundingSources(groundedData);
       } catch {
-        data = await sendGemini(false);
+        // Retry in structured JSON mode if search tool is unavailable on free-tier key or returned non-JSON prose
+        const fallbackData = await sendGemini(false);
+        parsed = extractJson(extractGeminiText(fallbackData));
       }
     } else {
-      data = await sendGemini(false);
+      const data = await sendGemini(false);
+      parsed = extractJson(extractGeminiText(data));
     }
-
-    rawText = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
   } else if (provider === 'openai') {
     const resp = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
@@ -160,7 +189,7 @@ async function callBrowserLLMJson({
       throw new Error(`OpenAI API ${resp.status}: ${errBody.slice(0, 260)}`);
     }
     const data = await resp.json();
-    rawText = data?.choices?.[0]?.message?.content || '';
+    parsed = extractJson(data?.choices?.[0]?.message?.content || '');
   } else if (provider === 'anthropic') {
     const resp = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -183,12 +212,11 @@ async function callBrowserLLMJson({
       throw new Error(`Anthropic API ${resp.status}: ${errBody.slice(0, 260)}`);
     }
     const data = await resp.json();
-    rawText = data?.content?.map((c) => c.text || '').join('') || '';
+    parsed = extractJson(data?.content?.map((c) => c.text || '').join('') || '');
   } else {
     throw new Error(`Unsupported LLM provider: ${provider}`);
   }
 
-  const parsed = extractJson(rawText);
   if (returnMeta) {
     return { data: parsed, provider, model, groundingSources, usedWebSearch };
   }
@@ -320,7 +348,7 @@ Return STRICT JSON matching this schema exactly:
     systemPrompt,
     userPrompt,
     temperature: 0.5,
-    maxTokens: 2200,
+    maxTokens: 4096,
     useWebSearch: true,
     returnMeta: true,
   });

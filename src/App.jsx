@@ -11,7 +11,7 @@ import { RoundEvaluation } from './components/RoundEvaluation';
 import { SettingsModal } from './components/SettingsModal';
 import { SetupView } from './components/SetupView';
 import { getDomainById, getRoleById, getTrackById, ROUND_TYPES } from './data/catalog';
-import { selectQuestionForRound } from './data/questionBank';
+import { QUESTION_BANK, selectQuestionForRound } from './data/questionBank';
 import { auth, signInWithGoogle, signOutUser } from './firebase';
 import { api, loadLlmConfig, saveLlmConfig } from './utils/api';
 import {
@@ -72,6 +72,7 @@ export default function App() {
   const [starting, setStarting] = useState(false);
   const [generatingFinal, setGeneratingFinal] = useState(false);
   const [globalError, setGlobalError] = useState('');
+  const [bankAiError, setBankAiError] = useState('');
 
   const draftSyncTimerRef = useRef(null);
   const profileSyncTimerRef = useRef(null);
@@ -529,18 +530,28 @@ export default function App() {
 
   const handleGenerateSingleAi = async (roundCategory, companyName) => {
     if (!isLiveAi) {
-      setGlobalError('Connect a Gemini, OpenAI, or Claude API key in AI Settings to pull live web-grounded questions from LeetCode Discuss, GeeksforGeeks & Code360.');
+      setBankAiError('Connect a Gemini, OpenAI, or Claude API key in AI Settings to pull fresh questions from LeetCode Discuss, GeeksforGeeks & Code360.');
       setSettingsOpen(true);
       return;
     }
     setStarting(true);
     setGlobalError('');
+    setBankAiError('');
     try {
       const role = getRoleById(setupConfig.roleId);
       const domain = getDomainById(setupConfig.domainId);
       const companyTrack = getTrackById(setupConfig.companyTrackId);
       const typeKey = roundCategory === 'machine_coding' ? 'lld' : ROUND_TYPES[roundCategory] ? roundCategory : 'dsa';
       const meta = ROUND_TYPES[typeKey];
+
+      const bankTitles = QUESTION_BANK
+        .filter((q) => q.roundCategory === roundCategory || q.type === typeKey)
+        .map((q) => q.title);
+      const sessionTitles = sessions
+        .flatMap((s) => (s.rounds || []).map((r) => r.question?.title))
+        .filter(Boolean);
+      const usedTitles = Array.from(new Set([...bankTitles, ...sessionTitles])).slice(0, 25);
+
       const res = await api.generateQuestion({
         role,
         yoe: setupConfig.yoe,
@@ -553,14 +564,16 @@ export default function App() {
           label: roundCategory === 'machine_coding' ? 'Machine Coding' : meta.label,
           durationMin: meta.durationMin,
         },
-        usedTitles: [],
+        usedTitles,
         llmConfig,
       });
-      if (res?.question) {
+      if (res?.question?.title) {
         await handlePracticeQuestion({ ...res.question, roundCategory });
+      } else {
+        setBankAiError('AI returned an incomplete question response. Please try again.');
       }
     } catch (err) {
-      setGlobalError(`Live AI question pull failed: ${err.message}`);
+      setBankAiError(`Live AI question pull failed: ${err.message}`);
     } finally {
       setStarting(false);
     }
@@ -709,6 +722,8 @@ export default function App() {
           isLiveAi={isLiveAi}
           onGenerateSingleAi={handleGenerateSingleAi}
           generatingAi={starting}
+          aiError={bankAiError}
+          onDismissAiError={() => setBankAiError('')}
         />
       )}
 

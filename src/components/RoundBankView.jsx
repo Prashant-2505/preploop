@@ -7,7 +7,14 @@ import {
   ROUND_BANK_CATEGORIES,
 } from '../data/questionBank';
 
-export function RoundBankView({ onPracticeQuestion, isLiveAi, onGenerateSingleAi, generatingAi }) {
+export function RoundBankView({
+  onPracticeQuestion,
+  isLiveAi,
+  onGenerateSingleAi,
+  generatingAi,
+  aiError,
+  onDismissAiError,
+}) {
   const [category, setCategory] = useState('all');
   const [companyFilter, setCompanyFilter] = useState('all');
   const [sourceFilter, setSourceFilter] = useState('all');
@@ -164,6 +171,17 @@ export function RoundBankView({ onPracticeQuestion, isLiveAi, onGenerateSingleAi
           )}
         </button>
       </div>
+
+      {aiError && (
+        <div className="notice-banner" style={{ marginBottom: 14 }}>
+          <span>{aiError}</span>
+          {onDismissAiError && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onDismissAiError}>
+              Dismiss
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Question Grid */}
       {filtered.length === 0 ? (

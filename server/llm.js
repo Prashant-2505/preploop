@@ -29,7 +29,11 @@ export function resolveLLMConfig(requestConfig = {}) {
   }
 
   if (provider === 'auto') {
-    if (env.gemini) provider = 'gemini';
+    if (providedKey) {
+      if (providedKey.startsWith('sk-ant-')) provider = 'anthropic';
+      else if (providedKey.startsWith('sk-')) provider = 'openai';
+      else provider = 'gemini';
+    } else if (env.gemini) provider = 'gemini';
     else if (env.openai) provider = 'openai';
     else if (env.anthropic) provider = 'anthropic';
     else return { provider: 'demo', apiKey: '', model: 'rubric-fallback', source: 'fallback' };
@@ -59,20 +63,32 @@ export function extractJson(rawText) {
     throw new Error('LLM returned an empty response');
   }
   const trimmed = rawText.trim();
-  try {
-    return JSON.parse(trimmed);
-  } catch {
-    const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-    if (fenceMatch) {
-      return JSON.parse(fenceMatch[1].trim());
-    }
-    const firstBrace = trimmed.indexOf('{');
-    const lastBrace = trimmed.lastIndexOf('}');
-    if (firstBrace !== -1 && lastBrace > firstBrace) {
-      return JSON.parse(trimmed.slice(firstBrace, lastBrace + 1));
-    }
-    throw new Error('Could not parse structured JSON from LLM response');
+  const candidates = [trimmed];
+
+  const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenceMatch) candidates.push(fenceMatch[1].trim());
+
+  const firstBrace = trimmed.indexOf('{');
+  const lastBrace = trimmed.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    candidates.push(trimmed.slice(firstBrace, lastBrace + 1));
   }
+
+  let lastErr = null;
+  for (const cand of candidates) {
+    try {
+      return JSON.parse(cand);
+    } catch (err) {
+      lastErr = err;
+    }
+    try {
+      // Remove trailing commas before } or ] that LLMs occasionally emit
+      return JSON.parse(cand.replace(/,\s*([}\]])/g, '$1'));
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw new Error(`Could not parse structured JSON from LLM response (${lastErr?.message || 'invalid format'})`);
 }
 
 function extractGeminiGroundingSources(data) {
@@ -98,6 +114,14 @@ function extractGeminiGroundingSources(data) {
   return sources.slice(0, 6);
 }
 
+function extractGeminiText(data) {
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  return parts
+    .filter((p) => !p?.thought && typeof p?.text === 'string')
+    .map((p) => p.text)
+    .join('');
+}
+
 /**
  * Calls the configured LLM provider and returns parsed JSON.
  * When returnMeta=true, returns { data, groundingSources, usedWebSearch }.
@@ -116,20 +140,21 @@ export async function callLLMJson({
   const timeoutId = setTimeout(() => controller.abort(), 50000);
 
   try {
-    let rawText = '';
+    let parsed = null;
     let groundingSources = [];
     let usedWebSearch = false;
 
     if (provider === 'gemini') {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const isGemini35Plus = /gemini-3\.[5-9]|gemini-4/i.test(model);
 
       const sendGemini = async (withSearch) => {
         const body = {
           systemInstruction: { parts: [{ text: withSearch ? `${systemPrompt}\n\nReturn ONLY a valid JSON object inside your final answer.` : systemPrompt }] },
           contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
           generationConfig: {
-            temperature,
-            maxOutputTokens: maxTokens,
+            ...(isGemini35Plus ? {} : { temperature }),
+            maxOutputTokens: Math.max(maxTokens, 2048),
             // Gemini rejects responseMimeType: application/json when combined with google_search on some versions
             ...(withSearch ? {} : { responseMimeType: 'application/json' }),
           },
@@ -148,21 +173,21 @@ export async function callLLMJson({
         return resp.json();
       };
 
-      let data;
       if (useWebSearch) {
         try {
-          data = await sendGemini(true);
+          const groundedData = await sendGemini(true);
+          parsed = extractJson(extractGeminiText(groundedData));
           usedWebSearch = true;
-          groundingSources = extractGeminiGroundingSources(data);
+          groundingSources = extractGeminiGroundingSources(groundedData);
         } catch {
-          // Safe fallback to non-grounded structured JSON mode if search tool isn't enabled on account/model
-          data = await sendGemini(false);
+          // Safe fallback to non-grounded structured JSON mode if search tool isn't enabled on account/model or returned non-JSON prose
+          const fallbackData = await sendGemini(false);
+          parsed = extractJson(extractGeminiText(fallbackData));
         }
       } else {
-        data = await sendGemini(false);
+        const data = await sendGemini(false);
+        parsed = extractJson(extractGeminiText(data));
       }
-
-      rawText = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
     } else if (provider === 'openai') {
       const resp = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
@@ -187,7 +212,7 @@ export async function callLLMJson({
         throw new Error(`OpenAI API ${resp.status}: ${errBody.slice(0, 260)}`);
       }
       const data = await resp.json();
-      rawText = data?.choices?.[0]?.message?.content || '';
+      parsed = extractJson(data?.choices?.[0]?.message?.content || '');
     } else if (provider === 'anthropic') {
       const resp = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
@@ -210,12 +235,11 @@ export async function callLLMJson({
         throw new Error(`Anthropic API ${resp.status}: ${errBody.slice(0, 260)}`);
       }
       const data = await resp.json();
-      rawText = data?.content?.map((c) => c.text || '').join('') || '';
+      parsed = extractJson(data?.content?.map((c) => c.text || '').join('') || '');
     } else {
       throw new Error(`Unsupported LLM provider: ${provider}`);
     }
 
-    const parsed = extractJson(rawText);
     if (returnMeta) {
       return { data: parsed, groundingSources, usedWebSearch };
     }
