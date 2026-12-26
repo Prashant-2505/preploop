@@ -1,15 +1,26 @@
-import { BookOpen, History, LayoutGrid, SlidersHorizontal } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { BarChart3, BookOpen, History, LayoutGrid, SlidersHorizontal } from 'lucide-react';
+import { onAuthStateChanged } from 'firebase/auth';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AuthButton } from './components/AuthButton';
 import { FinalScorecard } from './components/FinalScorecard';
 import { HistoryView } from './components/HistoryView';
 import { InterviewRoom } from './components/InterviewRoom';
+import { ProgressView } from './components/ProgressView';
 import { RoundBankView } from './components/RoundBankView';
 import { RoundEvaluation } from './components/RoundEvaluation';
 import { SettingsModal } from './components/SettingsModal';
 import { SetupView } from './components/SetupView';
 import { getDomainById, getRoleById, getTrackById, ROUND_TYPES } from './data/catalog';
 import { selectQuestionForRound } from './data/questionBank';
+import { auth, signInWithGoogle, signOutUser } from './firebase';
 import { api, loadLlmConfig, saveLlmConfig } from './utils/api';
+import {
+  deleteUserSession,
+  saveUserProfile,
+  saveUserSession,
+  subscribeUserProfile,
+  subscribeUserSessions,
+} from './utils/cloudStore';
 
 function computeIsLiveAi(llmConfig, serverHealth) {
   if (!llmConfig || llmConfig.provider === 'demo') return false;
@@ -48,6 +59,13 @@ export default function App() {
   const [serverHealth, setServerHealth] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
+  const [user, setUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [authFallbackUrl, setAuthFallbackUrl] = useState('');
+  const [syncStatus, setSyncStatus] = useState('idle');
+
   const [sessions, setSessions] = useState([]);
   const [activeSession, setActiveSession] = useState(null);
   const [roundIndex, setRoundIndex] = useState(0);
@@ -55,14 +73,124 @@ export default function App() {
   const [generatingFinal, setGeneratingFinal] = useState(false);
   const [globalError, setGlobalError] = useState('');
 
+  const draftSyncTimerRef = useRef(null);
+  const profileSyncTimerRef = useRef(null);
+  const unsubSessionsRef = useRef(null);
+  const unsubProfileRef = useRef(null);
+  const hydratedProfileUidRef = useRef('');
+  const userRef = useRef(null);
+
+  const detachCloudListeners = useCallback(() => {
+    if (unsubSessionsRef.current) {
+      unsubSessionsRef.current();
+      unsubSessionsRef.current = null;
+    }
+    if (unsubProfileRef.current) {
+      unsubProfileRef.current();
+      unsubProfileRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
+
   useEffect(() => {
     api.health().then(setServerHealth).catch(() => {});
-    api.listSessions().then(setSessions).catch(() => {});
   }, []);
+
+  // Auth lifecycle & strictly gated real-time cloud listeners
+  useEffect(() => {
+    const unsubAuth = onAuthStateChanged(auth, (nextUser) => {
+      detachCloudListeners();
+      setUser(nextUser);
+      setAuthReady(true);
+
+      if (!nextUser) {
+        hydratedProfileUidRef.current = '';
+        setSessions([]);
+        setSyncStatus('idle');
+        return;
+      }
+
+      setSyncStatus('syncing');
+      unsubSessionsRef.current = subscribeUserSessions(
+        nextUser.uid,
+        (items) => {
+          setSessions(items);
+          setSyncStatus('synced');
+        },
+        () => {
+          setSyncStatus('error');
+          setGlobalError('Could not sync your saved interviews right now. Please refresh or sign in again.');
+        }
+      );
+
+      unsubProfileRef.current = subscribeUserProfile(
+        nextUser.uid,
+        (profile) => {
+          if (profile && hydratedProfileUidRef.current !== nextUser.uid) {
+            hydratedProfileUidRef.current = nextUser.uid;
+            setSetupConfig((prev) => ({
+              ...prev,
+              roleId: profile.targetRoleId || prev.roleId,
+              domainId: profile.targetDomainId || prev.domainId,
+              companyTrackId: profile.targetCompanyTrackId || prev.companyTrackId,
+              companyName: profile.targetCompanyName ?? prev.companyName,
+              yoe: Number.isFinite(Number(profile.targetYoe)) ? Number(profile.targetYoe) : prev.yoe,
+            }));
+          } else if (!profile) {
+            hydratedProfileUidRef.current = nextUser.uid;
+          }
+        },
+        () => {
+          // Non-fatal; user can still use app and save sessions
+        }
+      );
+    });
+
+    return () => {
+      unsubAuth();
+      detachCloudListeners();
+      if (draftSyncTimerRef.current) clearTimeout(draftSyncTimerRef.current);
+      if (profileSyncTimerRef.current) clearTimeout(profileSyncTimerRef.current);
+    };
+  }, [detachCloudListeners]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, [view, roundIndex]);
+
+  const handleSignIn = useCallback(async () => {
+    setSigningIn(true);
+    setAuthError('');
+    setAuthFallbackUrl('');
+    const res = await signInWithGoogle();
+    setSigningIn(false);
+    if (res.error) setAuthError(res.error);
+    if (res.fallbackUrl) setAuthFallbackUrl(res.fallbackUrl);
+  }, []);
+
+  const handleSignOut = useCallback(async () => {
+    if (draftSyncTimerRef.current) clearTimeout(draftSyncTimerRef.current);
+    if (profileSyncTimerRef.current) clearTimeout(profileSyncTimerRef.current);
+    detachCloudListeners();
+    await signOutUser();
+    setSessions([]);
+    setActiveSession(null);
+    setView('setup');
+  }, [detachCloudListeners]);
+
+  const handleSetupChange = useCallback((next) => {
+    setLoopError('');
+    setSetupConfig(next);
+    const currentUser = userRef.current;
+    if (!currentUser) return;
+    if (profileSyncTimerRef.current) clearTimeout(profileSyncTimerRef.current);
+    profileSyncTimerRef.current = setTimeout(() => {
+      saveUserProfile(currentUser.uid, currentUser, next).catch(() => {});
+    }, 900);
+  }, []);
 
   const isLiveAi = useMemo(() => computeIsLiveAi(llmConfig, serverHealth), [llmConfig, serverHealth]);
   const engineLabel = useMemo(() => getEngineLabel(llmConfig, serverHealth), [llmConfig, serverHealth]);
@@ -105,18 +233,29 @@ export default function App() {
   };
 
   const persistSession = useCallback(async (session) => {
-    setActiveSession(session);
-    const saved = await api.saveSession(session);
-    setSessions((prev) => {
-      const idx = prev.findIndex((s) => s.id === saved.id);
-      if (idx >= 0) {
-        const copy = [...prev];
-        copy[idx] = saved;
-        return copy;
-      }
-      return [saved, ...prev];
-    });
-    return saved;
+    const stamped = {
+      ...session,
+      createdAt: session.createdAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    setActiveSession(stamped);
+
+    const currentUser = userRef.current;
+    if (!currentUser) {
+      // Unauthenticated practice stays strictly in-memory for the active tab (never writes guest IDs)
+      return stamped;
+    }
+
+    setSyncStatus('syncing');
+    try {
+      const saved = await saveUserSession(currentUser.uid, stamped);
+      setSyncStatus('synced');
+      return saved;
+    } catch {
+      setSyncStatus('error');
+      setGlobalError('Could not save this session to your account right now.');
+      return stamped;
+    }
   }, []);
 
   const buildQuestion = async ({ role, domain, companyTrack, companyName, round, usedIds, usedTitles }) => {
@@ -227,8 +366,19 @@ export default function App() {
               }
             : r
         );
-        const updated = { ...prev, rounds: nextRounds };
-        api.saveSession(updated).catch(() => {});
+        const updated = {
+          ...prev,
+          rounds: nextRounds,
+          createdAt: prev.createdAt || new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+        const currentUser = userRef.current;
+        if (currentUser) {
+          if (draftSyncTimerRef.current) clearTimeout(draftSyncTimerRef.current);
+          draftSyncTimerRef.current = setTimeout(() => {
+            saveUserSession(currentUser.uid, updated).catch(() => {});
+          }, 1200);
+        }
         return updated;
       });
     },
@@ -308,7 +458,19 @@ export default function App() {
   };
 
   const handleDeleteSession = async (id) => {
-    await api.deleteSession(id);
+    if (activeSession?.id === id && draftSyncTimerRef.current) {
+      clearTimeout(draftSyncTimerRef.current);
+      draftSyncTimerRef.current = null;
+    }
+    const currentUser = userRef.current;
+    if (currentUser) {
+      try {
+        await deleteUserSession(id);
+      } catch {
+        setGlobalError('Could not delete this session right now.');
+        return;
+      }
+    }
     setSessions((prev) => prev.filter((s) => s.id !== id));
     if (activeSession?.id === id) {
       setActiveSession(null);
@@ -466,13 +628,19 @@ export default function App() {
             Rounds Bank
           </button>
           <button
+            id="nav-progress-btn"
+            type="button"
+            className={`nav-link ${view === 'progress' ? 'active' : ''}`}
+            onClick={() => setView('progress')}
+          >
+            <BarChart3 size={14} />
+            Progress
+          </button>
+          <button
             id="nav-history-btn"
             type="button"
             className={`nav-link ${view === 'history' ? 'active' : ''}`}
-            onClick={() => {
-              api.listSessions().then(setSessions).catch(() => {});
-              setView('history');
-            }}
+            onClick={() => setView('history')}
           >
             <History size={14} />
             History{sessions.length > 0 ? ` (${sessions.length})` : ''}
@@ -488,6 +656,20 @@ export default function App() {
             <span>{engineLabel}</span>
             <SlidersHorizontal size={12} color="var(--ink-tertiary)" />
           </button>
+          <AuthButton
+            user={user}
+            authReady={authReady}
+            signingIn={signingIn}
+            authError={authError}
+            fallbackUrl={authFallbackUrl}
+            onSignIn={handleSignIn}
+            onSignOut={handleSignOut}
+            onOpenProgress={() => setView('progress')}
+            onClearError={() => {
+              setAuthError('');
+              setAuthFallbackUrl('');
+            }}
+          />
         </nav>
       </header>
 
@@ -505,10 +687,7 @@ export default function App() {
       {view === 'setup' && (
         <SetupView
           config={setupConfig}
-          onChange={(next) => {
-            setLoopError('');
-            setSetupConfig(next);
-          }}
+          onChange={handleSetupChange}
           onStart={handleStartLoop}
           starting={starting}
           isLiveAi={isLiveAi}
@@ -533,6 +712,21 @@ export default function App() {
         />
       )}
 
+      {view === 'progress' && (
+        <ProgressView
+          user={user}
+          signingIn={signingIn}
+          authError={authError}
+          fallbackUrl={authFallbackUrl}
+          sessions={sessions}
+          syncStatus={syncStatus}
+          onSignIn={handleSignIn}
+          onResume={handleResumeSession}
+          onViewReport={handleViewReport}
+          onStartNew={() => setView('setup')}
+        />
+      )}
+
       {view === 'interview' && activeSession && (
         <InterviewRoom
           key={`${activeSession.id}-r${roundIndex}-${activeSession.rounds[roundIndex]?.question?.id || 'q'}`}
@@ -543,10 +737,7 @@ export default function App() {
           companyTrack={activeTrack}
           llmConfig={llmConfig}
           onSaveDraft={handleSaveDraft}
-          onExit={() => {
-            api.listSessions().then(setSessions).catch(() => {});
-            setView('history');
-          }}
+          onExit={() => setView('history')}
           onRoundEvaluated={handleRoundEvaluated}
           onJumpToRound={handleJumpToRound}
           onSwitchQuestion={handleSwitchQuestion}
@@ -576,6 +767,9 @@ export default function App() {
       {view === 'history' && (
         <HistoryView
           sessions={sessions}
+          user={user}
+          signingIn={signingIn}
+          onSignIn={handleSignIn}
           onResume={handleResumeSession}
           onViewReport={handleViewReport}
           onDelete={handleDeleteSession}

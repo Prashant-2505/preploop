@@ -1,0 +1,17 @@
+.git/
+.env*
+Dockerfile
+node_modules/.cache/
+node_modules/@firebase/
+node_modules/firebase/
+node_modules/lucide-react/
+node_modules/@opentelemetry/
+node_modules/@grpc/
+node_modules/react-dom/
+.cache/
+.turbo/
+coverage/
+server/data/
+*.map
+*.d.ts
+*.tsbuildinfo

@@ -1,0 +1,82 @@
+{
+  "entities": {
+    "InterviewSession": {
+      "title": "Interview Session",
+      "description": "A user's multi-round or single-round software engineering mock interview loop synced across devices.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique session identifier",
+          "maxLength": 120,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the session owner",
+          "maxLength": 128
+        },
+        "roleId": { "type": "string", "maxLength": 40 },
+        "roleLabel": { "type": "string", "maxLength": 80 },
+        "yoe": { "type": "number" },
+        "domainId": { "type": "string", "maxLength": 40 },
+        "domainLabel": { "type": "string", "maxLength": 80 },
+        "companyTrackId": { "type": "string", "maxLength": 40 },
+        "companyTrackLabel": { "type": "string", "maxLength": 120 },
+        "companyName": { "type": "string", "maxLength": 100 },
+        "status": {
+          "type": "string",
+          "enum": ["in_progress", "completed"]
+        },
+        "overallScore": { "type": "number" },
+        "verdict": { "type": "string", "maxLength": 40 },
+        "roundCount": { "type": "number" },
+        "completedCount": { "type": "number" },
+        "roundsJson": {
+          "type": "string",
+          "description": "JSON-serialized array of rounds including questions, drafts, follow-up threads, and evaluations",
+          "maxLength": 800000
+        },
+        "finalReportJson": {
+          "type": "string",
+          "description": "JSON-serialized final hiring committee report (empty string if loop not completed)",
+          "maxLength": 100000
+        },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "ownerId", "roleId", "roleLabel", "domainId", "domainLabel", "status", "roundCount", "completedCount", "roundsJson", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "User Profile & Prep Preferences",
+      "description": "User's target interview profile synced across devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID matching document ID",
+          "maxLength": 128
+        },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "targetRoleId": { "type": "string", "maxLength": 40 },
+        "targetDomainId": { "type": "string", "maxLength": 40 },
+        "targetCompanyTrackId": { "type": "string", "maxLength": 40 },
+        "targetCompanyName": { "type": "string", "maxLength": 100 },
+        "targetYoe": { "type": "number" },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["ownerId", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/sessions/{sessionId}": {
+      "schema": "InterviewSession",
+      "description": "Private per-user mock interview loops, drafts, answers, and scorecards"
+    },
+    "/profiles/{userId}": {
+      "schema": "UserProfile",
+      "description": "Private per-user interview target preferences synced across devices"
+    }
+  }
+}

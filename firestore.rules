@@ -1,0 +1,191 @@
+rules_version = '2';
+
+// Assumed Data Model
+// Collection: /sessions/{sessionId}
+//   - id: string (1..120, ^[a-zA-Z0-9_-]+$, immutable, matches doc ID)
+//   - ownerId: string (1..128, immutable, equals creator Firebase Auth UID)
+//   - roleId: string (1..40)
+//   - roleLabel: string (1..80)
+//   - yoe: number (0..50)
+//   - domainId: string (1..40)
+//   - domainLabel: string (1..80)
+//   - companyTrackId: string (0..40)
+//   - companyTrackLabel: string (0..120)
+//   - companyName: string (0..100)
+//   - status: string ('in_progress' | 'completed')
+//   - overallScore: number (0..100)
+//   - verdict: string (0..40)
+//   - roundCount: number (0..20)
+//   - completedCount: number (0..20, <= roundCount)
+//   - roundsJson: string (2..800000, serialized rounds & drafts — never stores API keys)
+//   - finalReportJson: string (0..100000, serialized committee report or '')
+//   - createdAt: string (1..40, immutable ISO timestamp)
+//   - updatedAt: string (1..40, ISO timestamp)
+//
+// Collection: /profiles/{userId}
+//   - ownerId: string (1..128, immutable, equals userId)
+//   - displayName: string (0..120)
+//   - photoURL: string (0..500, '' or https:// URL)
+//   - targetRoleId: string (0..40)
+//   - targetDomainId: string (0..40)
+//   - targetCompanyTrackId: string (0..40)
+//   - targetCompanyName: string (0..100)
+//   - targetYoe: number (0..50)
+//   - updatedAt: string (1..40, ISO timestamp)
+//
+// Access Matrix
+//   - /sessions/{sessionId}
+//       get:    owner only (resource.data.ownerId == request.auth.uid)
+//       list:   owner only (requires query where('ownerId', '==', request.auth.uid))
+//       create: authenticated user creating their own valid session
+//       update: owner only, valid schema, immutable ['id', 'ownerId', 'createdAt']
+//       delete: owner only
+//   - /profiles/{userId}
+//       get:    owner only (request.auth.uid == userId)
+//       list:   denied
+//       create: owner only, valid schema, ownerId == userId
+//       update: owner only, valid schema, immutable ['ownerId']
+//       delete: owner only
+//   - /{document=**}
+//       read, write: denied by default
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 120 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidNumber(val, minVal, maxVal) {
+      return (val is int || val is float) && val >= minVal && val <= maxVal;
+    }
+
+    function isValidOptionalHttpsUrl(url) {
+      return url is string && (url == '' || (url.size() <= 500 && url.matches('^https://[^ ]+$')));
+    }
+
+    function isValidIsoTimestamp(ts) {
+      return ts is string && ts.size() >= 10 && ts.size() <= 40 && ts.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z$');
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidInterviewSession(data, sessionId) {
+      let requiredKeys = [
+        'id',
+        'ownerId',
+        'roleId',
+        'roleLabel',
+        'yoe',
+        'domainId',
+        'domainLabel',
+        'companyTrackId',
+        'companyTrackLabel',
+        'companyName',
+        'status',
+        'overallScore',
+        'verdict',
+        'roundCount',
+        'completedCount',
+        'roundsJson',
+        'finalReportJson',
+        'createdAt',
+        'updatedAt'
+      ];
+      return data.keys().hasAll(requiredKeys)
+        && data.keys().hasOnly(requiredKeys)
+        && isValidId(sessionId)
+        && data.id == sessionId
+        && isValidString(data.ownerId, 1, 128)
+        && data.ownerId == request.auth.uid
+        && isValidString(data.roleId, 1, 40)
+        && isValidString(data.roleLabel, 1, 80)
+        && isValidNumber(data.yoe, 0, 50)
+        && isValidString(data.domainId, 1, 40)
+        && isValidString(data.domainLabel, 1, 80)
+        && isValidString(data.companyTrackId, 0, 40)
+        && isValidString(data.companyTrackLabel, 0, 120)
+        && isValidString(data.companyName, 0, 100)
+        && data.status in ['in_progress', 'completed']
+        && isValidNumber(data.overallScore, 0, 100)
+        && isValidString(data.verdict, 0, 40)
+        && isValidNumber(data.roundCount, 0, 20)
+        && isValidNumber(data.completedCount, 0, 20)
+        && data.completedCount <= data.roundCount
+        && isValidString(data.roundsJson, 2, 800000)
+        && isValidString(data.finalReportJson, 0, 100000)
+        && isValidIsoTimestamp(data.createdAt)
+        && isValidIsoTimestamp(data.updatedAt);
+    }
+
+    function isValidUserProfile(data, userId) {
+      let requiredKeys = [
+        'ownerId',
+        'displayName',
+        'photoURL',
+        'targetRoleId',
+        'targetDomainId',
+        'targetCompanyTrackId',
+        'targetCompanyName',
+        'targetYoe',
+        'updatedAt'
+      ];
+      return data.keys().hasAll(requiredKeys)
+        && data.keys().hasOnly(requiredKeys)
+        && isValidString(data.ownerId, 1, 128)
+        && data.ownerId == userId
+        && isValidString(data.displayName, 0, 120)
+        && isValidOptionalHttpsUrl(data.photoURL)
+        && isValidString(data.targetRoleId, 0, 40)
+        && isValidString(data.targetDomainId, 0, 40)
+        && isValidString(data.targetCompanyTrackId, 0, 40)
+        && isValidString(data.targetCompanyName, 0, 100)
+        && isValidNumber(data.targetYoe, 0, 50)
+        && isValidIsoTimestamp(data.updatedAt);
+    }
+
+    match /sessions/{sessionId} {
+      allow get: if isDocOwner();
+      allow list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && isValidInterviewSession(request.resource.data, sessionId);
+      allow update: if isDocOwner()
+        && isValidInterviewSession(request.resource.data, sessionId)
+        && areImmutableFieldsUnchanged(['id', 'ownerId', 'createdAt']);
+      allow delete: if isDocOwner();
+    }
+
+    match /profiles/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidUserProfile(request.resource.data, userId);
+      allow update: if isOwner(userId)
+        && isValidUserProfile(request.resource.data, userId)
+        && areImmutableFieldsUnchanged(['ownerId']);
+      allow delete: if isOwner(userId);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
