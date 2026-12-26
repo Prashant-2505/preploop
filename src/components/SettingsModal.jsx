@@ -99,7 +99,7 @@ export function SettingsModal({ open, onClose, llmConfig, onSave, serverHealth }
                 autoComplete="off"
               />
               <span style={{ fontSize: 11.5, color: 'var(--ink-tertiary)' }}>
-                Stored only in this browser tab&apos;s sessionStorage. On GitHub Pages static hosting, requests go directly from your browser to Gemini, OpenAI, or Anthropic (never stored on any server).
+                Private to this browser tab only (<code>sessionStorage</code>) — wiped when you close the tab. Nobody else opening the link can see or use your key; each visitor enters their own key or uses Rubric Fallback.
               </span>
             </div>
 
@@ -157,15 +157,32 @@ export function SettingsModal({ open, onClose, llmConfig, onSave, serverHealth }
           </div>
         )}
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingTop: 6, borderTop: '1px solid var(--border-subtle)' }}>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={handleTest}
-            disabled={testing || draft.provider === 'demo'}
-          >
-            {testing ? 'Testing...' : 'Test Connection'}
-          </button>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingTop: 6, borderTop: '1px solid var(--border-subtle)', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={handleTest}
+              disabled={testing || draft.provider === 'demo'}
+            >
+              {testing ? 'Testing...' : 'Test Connection'}
+            </button>
+            {draft.apiKey && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                style={{ color: 'var(--verdict-no)' }}
+                onClick={() => {
+                  const cleared = { ...draft, apiKey: '' };
+                  setDraft(cleared);
+                  setTestResult(null);
+                  onSave(cleared);
+                }}
+              >
+                Clear Key
+              </button>
+            )}
+          </div>
           <div style={{ display: 'flex', gap: 8 }}>
             <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
               Cancel
