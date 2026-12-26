@@ -240,6 +240,7 @@ export function SetupView({
                     onChange({
                       ...config,
                       companyTrackId: t.id,
+                      companyName: config.companyTrackId === t.id ? config.companyName : '',
                       selectedRoundNumbers: [],
                     })
                   }
@@ -262,6 +263,15 @@ export function SetupView({
                 <div className="section-step">Step 04 · Optional</div>
                 <h2 className="section-title">Target Company (Real Reported Rounds &amp; Questions)</h2>
               </div>
+              {config.companyName?.trim() && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => onChange({ ...config, companyName: '', selectedRoundNumbers: [] })}
+                >
+                  Clear
+                </button>
+              )}
             </div>
             <p style={{ fontSize: 12.5, color: 'var(--ink-secondary)' }}>
               Pick a company with pre-loaded 2025–2026 community reports or type any company name to
@@ -323,7 +333,11 @@ export function SetupView({
               {activeBlueprint ? `${activeBlueprint.reportedWindow || 'Reported Loop'} · ${activeBlueprint.generatedByAi ? 'Live AI Researched' : 'Verified Reports'}` : 'Interview Loop Blueprint'}
             </span>
             <h2 className="blueprint-title">
-              {activeBlueprint ? `${activeBlueprint.company} · ` : ''}
+              {activeBlueprint
+                ? `${activeBlueprint.company} · `
+                : config.companyName?.trim()
+                ? `${config.companyName.trim()} · `
+                : `${track.shortLabel} · `}
               {role.shortLabel} · {domain.shortLabel}
             </h2>
             <p className="blueprint-meta">

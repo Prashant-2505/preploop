@@ -49,7 +49,7 @@ export default function App() {
     yoe: 3,
     domainId: 'backend',
     companyTrackId: 'indian_product',
-    companyName: 'Flipkart',
+    companyName: '',
     selectedRoundNumbers: [],
   });
   const [aiBlueprint, setAiBlueprint] = useState(null);
