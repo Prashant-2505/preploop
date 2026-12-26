@@ -1,0 +1,539 @@
+/**
+ * Direct browser-to-LLM adapter used automatically when PrepLoop runs on static hosting
+ * (such as GitHub Pages, which returns HTTP 405 for POST /api/*) and the user supplies
+ * their own API key in AI Settings (kept strictly in browser sessionStorage).
+ */
+
+export const DEFAULT_MODELS = {
+  gemini: 'gemini-2.5-flash',
+  openai: 'gpt-4o-mini',
+  anthropic: 'claude-3-5-sonnet-latest',
+};
+
+function resolveClientConfig(llmConfig = {}) {
+  const apiKey = (llmConfig?.apiKey || '').trim();
+  const rawProvider = llmConfig?.provider || 'auto';
+  let provider = rawProvider;
+
+  if (provider === 'auto') {
+    if (apiKey.startsWith('sk-ant-')) provider = 'anthropic';
+    else if (apiKey.startsWith('sk-')) provider = 'openai';
+    else provider = 'gemini';
+  }
+
+  return {
+    provider,
+    apiKey,
+    model: (llmConfig?.model || '').trim() || DEFAULT_MODELS[provider] || DEFAULT_MODELS.gemini,
+  };
+}
+
+function extractJson(rawText) {
+  if (!rawText || typeof rawText !== 'string') {
+    throw new Error('LLM returned an empty response');
+  }
+  const trimmed = rawText.trim();
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    if (fenceMatch) {
+      return JSON.parse(fenceMatch[1].trim());
+    }
+    const firstBrace = trimmed.indexOf('{');
+    const lastBrace = trimmed.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      return JSON.parse(trimmed.slice(firstBrace, lastBrace + 1));
+    }
+    throw new Error('Could not parse structured JSON from LLM response');
+  }
+}
+
+function extractGeminiGroundingSources(data) {
+  const chunks = data?.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+  const seen = new Set();
+  const sources = [];
+  for (const ch of chunks) {
+    const uri = ch?.web?.uri;
+    const title = ch?.web?.title;
+    if (uri && !seen.has(uri)) {
+      seen.add(uri);
+      let platform = 'Web Report';
+      const lower = `${uri} ${title || ''}`.toLowerCase();
+      if (lower.includes('leetcode')) platform = 'LeetCode Discuss';
+      else if (lower.includes('geeksforgeeks') || lower.includes('gfg')) platform = 'GeeksforGeeks';
+      else if (lower.includes('code360') || lower.includes('codingninjas')) platform = 'Coding Ninjas / Code360';
+      else if (lower.includes('glassdoor')) platform = 'Glassdoor';
+      else if (lower.includes('blind') || lower.includes('teamblind')) platform = 'TeamBlind';
+      else if (lower.includes('medium')) platform = 'Medium';
+      sources.push({ platform, label: title || uri, url: uri });
+    }
+  }
+  return sources.slice(0, 6);
+}
+
+async function callBrowserLLMJson({
+  llmConfig,
+  systemPrompt,
+  userPrompt,
+  temperature = 0.3,
+  maxTokens = 2200,
+  useWebSearch = false,
+  returnMeta = false,
+}) {
+  const { provider, apiKey, model } = resolveClientConfig(llmConfig);
+  if (!apiKey) {
+    throw new Error('Enter your Gemini, OpenAI, or Anthropic API key in AI Settings first.');
+  }
+
+  let rawText = '';
+  let groundingSources = [];
+  let usedWebSearch = false;
+
+  if (provider === 'gemini') {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+    const sendGemini = async (withSearch) => {
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [
+              {
+                text: withSearch
+                  ? `${systemPrompt}\n\nReturn ONLY a valid JSON object inside your final answer.`
+                  : systemPrompt,
+              },
+            ],
+          },
+          contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+          generationConfig: {
+            temperature,
+            maxOutputTokens: maxTokens,
+            ...(withSearch ? {} : { responseMimeType: 'application/json' }),
+          },
+          ...(withSearch ? { tools: [{ google_search: {} }] } : {}),
+        }),
+      });
+      if (!resp.ok) {
+        const errBody = await resp.text();
+        throw new Error(`Gemini API ${resp.status}: ${errBody.slice(0, 260)}`);
+      }
+      return resp.json();
+    };
+
+    let data;
+    if (useWebSearch) {
+      try {
+        data = await sendGemini(true);
+        usedWebSearch = true;
+        groundingSources = extractGeminiGroundingSources(data);
+      } catch {
+        data = await sendGemini(false);
+      }
+    } else {
+      data = await sendGemini(false);
+    }
+
+    rawText = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+  } else if (provider === 'openai') {
+    const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        temperature,
+        max_tokens: maxTokens,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+      }),
+    });
+    if (!resp.ok) {
+      const errBody = await resp.text();
+      throw new Error(`OpenAI API ${resp.status}: ${errBody.slice(0, 260)}`);
+    }
+    const data = await resp.json();
+    rawText = data?.choices?.[0]?.message?.content || '';
+  } else if (provider === 'anthropic') {
+    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true',
+      },
+      body: JSON.stringify({
+        model,
+        temperature,
+        max_tokens: maxTokens,
+        system: `${systemPrompt}\n\nRespond strictly with valid JSON and no surrounding commentary.`,
+        messages: [{ role: 'user', content: userPrompt }],
+      }),
+    });
+    if (!resp.ok) {
+      const errBody = await resp.text();
+      throw new Error(`Anthropic API ${resp.status}: ${errBody.slice(0, 260)}`);
+    }
+    const data = await resp.json();
+    rawText = data?.content?.map((c) => c.text || '').join('') || '';
+  } else {
+    throw new Error(`Unsupported LLM provider: ${provider}`);
+  }
+
+  const parsed = extractJson(rawText);
+  if (returnMeta) {
+    return { data: parsed, provider, model, groundingSources, usedWebSearch };
+  }
+  return { data: parsed, provider, model };
+}
+
+export async function browserTestLlm(llmConfig) {
+  const { data, provider, model } = await callBrowserLLMJson({
+    llmConfig,
+    systemPrompt: 'Respond with a tiny JSON confirmation object.',
+    userPrompt: 'Return {"ok": true, "greeting": "connected"}.',
+    temperature: 0,
+    maxTokens: 120,
+  });
+  return { ok: true, provider, model, source: 'direct-browser', result: data };
+}
+
+export async function browserGenerateLoop({ role, yoe, domain, companyTrack, companyName, llmConfig }) {
+  const targetLabel = companyName?.trim() || companyTrack?.label || 'Top Product Tech Company';
+  const isHldReq = ['sde1', 'sde2', 'sde3'].includes(role?.id);
+
+  const systemPrompt = `You are a Staff Engineer and Recruiting Researcher. Search recent publicly reported candidate interview experiences from LeetCode Discuss, GeeksforGeeks, Coding Ninjas / Naukri Code360, Glassdoor, and TeamBlind for 2025–2026.
+Return STRICT JSON matching this schema exactly:
+{
+  "company": "${targetLabel}",
+  "reportedWindow": "2025–2026 Reports",
+  "summary": "2 concise sentences describing the actual reported interview pattern and what rounds emphasize.",
+  "rounds": [
+    {
+      "roundNumber": 1,
+      "type": "dsa | practical_coding | lld | system_design | domain_deep_dive | behavioral",
+      "label": "Round 1 · Exact realistic round name",
+      "durationMin": 45,
+      "note": "Specific question types or topics people recently reported in this round"
+    }
+  ],
+  "sources": [
+    { "platform": "LeetCode Discuss | GeeksforGeeks | Coding Ninjas / Code360 | Glassdoor", "label": "Short title", "url": "https://..." }
+  ]
+}
+Provide 3 to 5 rounds matching ${role?.label} (${yoe} YoE) and domain (${domain?.label}).${isHldReq ? ' MUST include at least one High-Level Design (system_design) round because HLD is included in every SDE-1 to SDE-3 loop.' : ''} Never invent fake URLs — leave url empty if unverified.`;
+
+  const userPrompt = `Find the real reported interview round structure for:
+- Company: ${targetLabel}
+- Style Track: ${companyTrack?.label} (${companyTrack?.examples})
+- Role: ${role?.label} (${yoe} years experience)
+- Domain: ${domain?.label} (${domain?.tagline})
+Search LeetCode Discuss, GeeksforGeeks, and Coding Ninjas / Naukri Code360 for recent 2025–2026 reports.`;
+
+  const { data, provider, model, groundingSources, usedWebSearch } = await callBrowserLLMJson({
+    llmConfig,
+    systemPrompt,
+    userPrompt,
+    temperature: 0.3,
+    maxTokens: 1600,
+    useWebSearch: true,
+    returnMeta: true,
+  });
+
+  let finalRounds = Array.isArray(data.rounds) ? [...data.rounds] : [];
+  if (isHldReq && !finalRounds.some((r) => r.type === 'system_design')) {
+    const insertAt = Math.max(0, finalRounds.findIndex((r) => r.type === 'behavioral'));
+    const hldRound = {
+      roundNumber: 0,
+      type: 'system_design',
+      label: 'High-Level Design (HLD)',
+      durationMin: 50,
+      note: 'Included HLD round for SDE-1 to SDE-3.',
+    };
+    finalRounds = insertAt > 0
+      ? [...finalRounds.slice(0, insertAt), hldRound, ...finalRounds.slice(insertAt)]
+      : [...finalRounds, hldRound];
+    finalRounds = finalRounds.map((r, idx) => ({
+      ...r,
+      roundNumber: idx + 1,
+      label: r.roundNumber === 0 ? `Round ${idx + 1} · High-Level Design (HLD)` : r.label,
+    }));
+  }
+
+  return {
+    ok: true,
+    engine: `${provider}:${model}`,
+    usedWebSearch,
+    blueprint: {
+      ...data,
+      rounds: finalRounds,
+      company: data.company || targetLabel,
+      sources: groundingSources.length > 0 ? groundingSources : (data.sources || []).filter((s) => s.url),
+      generatedByAi: true,
+    },
+  };
+}
+
+export async function browserGenerateQuestion({ role, yoe, domain, companyTrack, companyName, round, usedTitles = [], llmConfig }) {
+  const targetCompany = companyName?.trim() || '';
+  const systemPrompt = `You are a Staff Software Engineer designing realistic mock interview questions modeled on ACTUAL recently reported 2025–2026 interview experiences from LeetCode Discuss, GeeksforGeeks, Coding Ninjas / Naukri Code360, Glassdoor, and TeamBlind.
+Return STRICT JSON matching this schema exactly:
+{
+  "id": "string-slug",
+  "type": "${round?.type || 'dsa'}",
+  "title": "Concise realistic title",
+  "difficulty": "Easy-Medium | Medium | Medium-Hard | Hard",
+  "recency": "2025–2026 Reported Pattern",
+  "reportedCompany": "${targetCompany || companyTrack?.label}",
+  "askedInCompanies": ["Company1", "Company2"],
+  "sourcePlatform": "LeetCode Discuss | GeeksforGeeks | Coding Ninjas / Code360 | Community Report",
+  "sourceNote": "1 concise sentence describing which recent interview pattern/report inspired this prompt",
+  "companiesHint": "Relevant companies matching the chosen style track",
+  "tags": ["Tag1", "Tag2", "Tag3"],
+  "prompt": "Full markdown-formatted problem statement with clear requirements",
+  "constraints": ["constraint 1", "constraint 2", "constraint 3"],
+  "examples": [{"input": "...", "output": "..."}],
+  "hints": ["progressive hint 1", "progressive hint 2"],
+  "starterCode": {"javascript": "...", "python": "..."},
+  "followUps": ["probing follow-up 1", "probing follow-up 2"],
+  "referenceApproach": "Detailed ideal approach and complexity / trade-offs",
+  "expectedKeywords": ["kw1", "kw2", "kw3", "kw4", "kw5"]
+}`;
+
+  const userPrompt = `Craft ONE complete interview question based on recent LeetCode Discuss, GeeksforGeeks, and Coding Ninjas / Code360 reports for:
+- Target Company: ${targetCompany || `Any company in ${companyTrack?.label} (${companyTrack?.examples})`}
+- Target Role: ${role?.label} (${yoe} years experience)
+- Domain Track: ${domain?.label} (${domain?.tagline})
+- Round: ${round?.label} (type: ${round?.type}, target ${round?.durationMin} min)${round?.note ? `\n- Round Hint: ${round.note}` : ''}
+- Avoid repeating titles: ${usedTitles.join(', ') || 'None'}`;
+
+  const { data, provider, model, groundingSources, usedWebSearch } = await callBrowserLLMJson({
+    llmConfig,
+    systemPrompt,
+    userPrompt,
+    temperature: 0.5,
+    maxTokens: 2200,
+    useWebSearch: true,
+    returnMeta: true,
+  });
+
+  const primarySource = groundingSources[0];
+  return {
+    ok: true,
+    engine: `${provider}:${model}`,
+    usedWebSearch,
+    question: {
+      ...data,
+      id: data.id || `ai-${Date.now()}`,
+      type: round?.type || data.type || 'dsa',
+      recency: usedWebSearch ? 'Live Web-Grounded' : '2026 Live AI',
+      sourcePlatform: primarySource?.platform || data.sourcePlatform || 'AI Synthesized Report',
+      sourceUrl: primarySource?.url || '',
+      groundingSources,
+      generatedByAi: true,
+    },
+  };
+}
+
+export async function browserGenerateSolution({ question, language = 'javascript', role, domain, llmConfig }) {
+  const systemPrompt = `You are a Staff Software Engineer writing a clean, optimal, interview-ready complete solution.
+Return STRICT JSON matching this exact schema:
+{
+  "timeComplexity": "e.g. O(N log N) or p95 < 150ms",
+  "spaceComplexity": "e.g. O(N) or Redis + Postgres",
+  "summary": "2-3 sentence intuition and optimal approach explanation",
+  "code": "COMPLETE working, idiomatic, bug-free solution in ${language} (or crisp architecture blueprint if HLD/behavioral)",
+  "edgeCases": ["edge case 1", "edge case 2", "edge case 3"],
+  "followUpAnswers": ["concise answer to likely interviewer follow-up 1", "follow-up 2"]
+}`;
+
+  const userPrompt = `Role: ${role?.label || 'Software Engineer'} | Domain: ${domain?.label || 'Engineering'}
+Target Language: ${language}
+Question: ${question?.title}
+${question?.prompt}
+Constraints: ${(question?.constraints || []).join('; ')}
+Follow-ups: ${(question?.followUps || []).join('; ')}`;
+
+  const { data, provider, model } = await callBrowserLLMJson({
+    llmConfig,
+    systemPrompt,
+    userPrompt,
+    temperature: 0.2,
+    maxTokens: 2400,
+    returnMeta: true,
+  });
+
+  return { ok: true, engine: `${provider}:${model}`, language, solution: data };
+}
+
+export async function browserFollowUp({ role, yoe, domain, companyTrack, round, question, writtenAnswer, code, language, followUpHistory = [], llmConfig }) {
+  const systemPrompt = `You are a sharp, fair senior interviewer conducting a written + code mock interview for a software engineer.
+Inspect the candidate's actual written answer and code carefully. Ask ONE high-signal, concise follow-up question probing a bug, edge case, complexity issue, or scaling trade-off. Do NOT give away the solution.
+Return STRICT JSON:
+{
+  "question": "Single focused interviewer follow-up question",
+  "focusArea": "2-4 word focus tag",
+  "rationale": "1 sentence on what you noticed in their submission"
+}`;
+
+  const priorThread = followUpHistory
+    .map((f, i) => `Follow-up ${i + 1}: ${f.question}\nCandidate: ${f.answer}`)
+    .join('\n\n');
+
+  const userPrompt = `Role: ${role?.label} (${yoe} yrs) | Domain: ${domain?.label} | Style: ${companyTrack?.label}
+Round: ${round?.label}
+Problem: ${question?.title}
+${question?.prompt}
+
+Candidate Written Answer:
+${writtenAnswer || '(empty)'}
+
+Candidate Code (${language || 'unspecified'}):
+${code || '(empty)'}
+
+Previous Follow-ups:
+${priorThread || '(none yet)'}`;
+
+  const { data, provider, model } = await callBrowserLLMJson({
+    llmConfig,
+    systemPrompt,
+    userPrompt,
+    temperature: 0.4,
+    maxTokens: 500,
+    returnMeta: true,
+  });
+
+  return {
+    question: data.question,
+    focusArea: data.focusArea || 'Deep-Dive Probe',
+    rationale: data.rationale || '',
+    engine: `${provider}:${model}`,
+  };
+}
+
+export async function browserEvaluateRound({
+  role,
+  yoe,
+  domain,
+  companyTrack,
+  round,
+  rubricWeights = [],
+  question,
+  writtenAnswer,
+  code,
+  language,
+  diagramNotes,
+  followUpHistory = [],
+  hintsUsed = 0,
+  elapsedSeconds = 0,
+  llmConfig,
+}) {
+  const rubricList = rubricWeights.map((w) => `- ${w.key} (${w.label}, weight ${w.weight}%)`).join('\n');
+  const systemPrompt = `You are a calibrated hiring-committee interviewer judging a software engineering mock interview round.
+Be rigorous, honest, and specific for ${companyTrack?.label} calibration bars for ${role?.label} (${yoe} YoE).
+If the code has bugs, missing edge cases, or wrong complexity, call them out explicitly! Do NOT inflate scores.
+
+Return STRICT JSON matching this exact schema:
+{
+  "overallScore": 7.4,
+  "verdict": "Strong Hire | Hire | Lean Hire | Lean No Hire | No Hire",
+  "summary": "2-3 sentence calibrated assessment explaining the score",
+  "rubricBreakdown": [
+    { "key": "matching_key", "label": "matching label", "weight": 30, "score": 7.5, "note": "Specific evidence from candidate answer" }
+  ],
+  "strengths": ["specific strength 1", "specific strength 2"],
+  "gaps": ["specific gap / bug 1", "specific gap 2"],
+  "improvements": ["concrete actionable improvement 1", "improvement 2", "improvement 3"],
+  "codeReview": "Specific review of bugs, edge cases, complexity, and idiomatic quality (or design notes review)",
+  "followUpPerformance": "How well the candidate handled the interviewer's follow-up probes",
+  "referenceApproach": "Crisp optimal solution / architecture blueprint"
+}`;
+
+  const thread = followUpHistory.map((f, i) => `Q${i + 1}: ${f.question}\nA${i + 1}: ${f.answer}`).join('\n\n');
+  const userPrompt = `Role: ${role?.label} (${yoe} YoE)
+Domain: ${domain?.label}
+Company Track: ${companyTrack?.label}
+Round: ${round?.label} (type: ${round?.type})
+Elapsed: ${Math.round(elapsedSeconds / 60)} min / Target ${round?.durationMin} min
+Hints Used: ${hintsUsed}
+
+Rubric Dimensions (0.0–10.0 each, keep exact keys/labels/weights):
+${rubricList}
+
+Question: ${question?.title}
+${question?.prompt}
+
+=== CANDIDATE WRITTEN ANSWER ===
+${writtenAnswer || '(empty)'}
+
+=== CANDIDATE CODE (${language || 'unspecified'}) ===
+${code || '(empty)'}
+
+=== ARCHITECTURE / DIAGRAM SCRATCHPAD ===
+${diagramNotes || '(none)'}
+
+=== FOLLOW-UP Q&A ===
+${thread || '(none)'}`;
+
+  const { data, provider, model } = await callBrowserLLMJson({
+    llmConfig,
+    systemPrompt,
+    userPrompt,
+    temperature: 0.25,
+    maxTokens: 2200,
+    returnMeta: true,
+  });
+
+  return { ...data, engine: `${provider}:${model}` };
+}
+
+export async function browserEvaluateFinal({ session, roundEvaluations = [], llmConfig }) {
+  const systemPrompt = `You are the Hiring Committee Chair reviewing a completed multi-round software engineering interview loop.
+Return STRICT JSON matching this exact schema:
+{
+  "overallScore": 74,
+  "scoreOutOf10": 7.4,
+  "verdict": "Strong Hire | Hire | Lean Hire | Lean No Hire | No Hire",
+  "calibratedLevel": "e.g. Meets SDE-2 Hiring Bar / Performing at SDE-1 Bar",
+  "executiveSummary": "3-4 sentence hiring committee debrief",
+  "topStrengths": ["strength 1", "strength 2", "strength 3"],
+  "criticalGaps": ["gap 1", "gap 2", "gap 3"],
+  "competencyScores": [{"label": "Dimension", "score": 7.5}],
+  "sevenDayPlan": [
+    {"day": "Day 1–2", "focus": "Focus area", "action": "Concrete exercise"}
+  ]
+}`;
+
+  const roundsSummary = roundEvaluations
+    .map(
+      (r) =>
+        `Round ${r.roundNumber}: ${r.roundLabel} — Score: ${r.overallScore}/10 (${r.verdict})\nSummary: ${r.summary}\nStrengths: ${(r.strengths || []).join('; ')}\nGaps: ${(r.gaps || []).join('; ')}`
+    )
+    .join('\n\n');
+
+  const userPrompt = `Candidate Target: ${session?.roleLabel} (${session?.yoe} YoE)
+Domain: ${session?.domainLabel}
+Company Track: ${session?.companyTrackLabel}
+
+Round Results:
+${roundsSummary}`;
+
+  const { data, provider, model } = await callBrowserLLMJson({
+    llmConfig,
+    systemPrompt,
+    userPrompt,
+    temperature: 0.3,
+    maxTokens: 1600,
+    returnMeta: true,
+  });
+
+  return { ...data, engine: `${provider}:${model}` };
+}

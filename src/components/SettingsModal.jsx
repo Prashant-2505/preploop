@@ -99,7 +99,7 @@ export function SettingsModal({ open, onClose, llmConfig, onSave, serverHealth }
                 autoComplete="off"
               />
               <span style={{ fontSize: 11.5, color: 'var(--ink-tertiary)' }}>
-                Stored only in this browser tab&apos;s sessionStorage and never written to disk by the server.
+                Stored only in this browser tab&apos;s sessionStorage. On GitHub Pages static hosting, requests go directly from your browser to Gemini, OpenAI, or Anthropic (never stored on any server).
               </span>
             </div>
 
