@@ -138,11 +138,11 @@ export const ROUND_TYPES = {
     durationMin: 45,
     description: 'Algorithmic coding, complexity analysis, dry-run, and edge case handling.',
     rubricWeights: [
-      { key: 'correctness', label: 'Correctness & Logic', weight: 30 },
+      { key: 'correctness', label: 'Approach & Correctness', weight: 35 },
       { key: 'complexity', label: 'Time & Space Complexity', weight: 20 },
-      { key: 'edge_cases', label: 'Edge Cases & Testing', weight: 15 },
-      { key: 'code_quality', label: 'Code Quality & Readability', weight: 20 },
-      { key: 'communication', label: 'Reasoning & Communication', weight: 15 },
+      { key: 'edge_cases', label: 'Edge Cases & Trade-offs', weight: 15 },
+      { key: 'communication', label: 'Reasoning & Communication', weight: 20 },
+      { key: 'code_quality', label: 'Code Execution (Optional)', weight: 10 },
     ],
   },
   practical_coding: {
@@ -152,11 +152,11 @@ export const ROUND_TYPES = {
     durationMin: 50,
     description: 'Build or debug a realistic production-style module with clean interfaces and tests.',
     rubricWeights: [
-      { key: 'correctness', label: 'Functional Correctness', weight: 30 },
-      { key: 'code_quality', label: 'Code Structure & Idioms', weight: 25 },
+      { key: 'correctness', label: 'Approach & Coverage', weight: 35 },
       { key: 'edge_cases', label: 'Error Handling & Edge Cases', weight: 20 },
-      { key: 'complexity', label: 'Efficiency & Trade-offs', weight: 10 },
-      { key: 'communication', label: 'Technical Clarity', weight: 15 },
+      { key: 'complexity', label: 'Efficiency & Trade-offs', weight: 15 },
+      { key: 'communication', label: 'Technical Clarity', weight: 20 },
+      { key: 'code_quality', label: 'Code Syntax (Optional)', weight: 10 },
     ],
   },
   lld: {
@@ -166,11 +166,11 @@ export const ROUND_TYPES = {
     durationMin: 60,
     description: 'Design extensible classes, interfaces, state models, and working core logic.',
     rubricWeights: [
-      { key: 'design', label: 'Modularity & Extensibility', weight: 30 },
+      { key: 'design', label: 'Modularity & Extensibility', weight: 35 },
       { key: 'correctness', label: 'Requirement Coverage', weight: 25 },
-      { key: 'code_quality', label: 'Clean Code & Patterns', weight: 20 },
+      { key: 'communication', label: 'Schema & API Clarity', weight: 20 },
       { key: 'edge_cases', label: 'Concurrency & Edge Cases', weight: 10 },
-      { key: 'communication', label: 'Schema & API Clarity', weight: 15 },
+      { key: 'code_quality', label: 'Code Craft (Optional)', weight: 10 },
     ],
   },
   system_design: {

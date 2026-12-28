@@ -726,7 +726,7 @@ export function InterviewRoom({
                     ? 'Walk through Situation, Task, Action (use "I"), and quantified Result...'
                     : round.type === 'system_design'
                     ? 'State functional/non-functional requirements, QPS & storage math, architecture flow, data model, failure handling, and trade-offs...'
-                    : 'Explain your approach, clarifying assumptions, edge cases, and worst-case time/space complexity...'
+                    : 'Explain your approach, data structures, edge cases, and worst-case time/space complexity. A strong approach alone is enough — full code is optional...'
                 }
               />
               {approachError && (
@@ -792,8 +792,20 @@ export function InterviewRoom({
                     </div>
                   )}
                   {approachFeedback.hint && (
-                    <div className="approach-hint">
-                      <strong>Hint:</strong> {approachFeedback.hint}
+                    <div className="approach-hint" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                      <span><strong>Hint:</strong> {approachFeedback.hint}</span>
+                      {approachFeedback.verdict === 'solid' && (
+                        <button
+                          id="submit-approach-now-btn"
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={handleFinishAndJudge}
+                          disabled={evaluating || loadingFollowUp}
+                        >
+                          Submit Approach &amp; Judge
+                          <ArrowRight size={13} />
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>

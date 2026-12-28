@@ -348,16 +348,17 @@ app.post('/api/interview/check-approach', async (req, res) => {
   }
 
   try {
-    const systemPrompt = `You are a sharp, encouraging senior software engineering interviewer reviewing a candidate's PLANNED APPROACH before they write code.
+    const systemPrompt = `You are a sharp, encouraging senior software engineering interviewer reviewing a candidate's PLANNED APPROACH.
+In modern interviews, strong engineering reasoning matters far more than typing boilerplate syntax. If the approach covers the majority of core invariants, complexity, edge cases, and trade-offs, mark it "solid" with label "Solid Approach — Enough to Pass" and reassure them that coding is optional.
 Be honest and specific: point out wrong complexity, missing invariants, or unhandled edge cases WITHOUT spoiling the complete solution code.
 Return STRICT JSON:
 {
   "verdict": "solid | partial | needs_work",
-  "label": "Solid Approach | Getting Close | Needs More Detail",
-  "summary": "1-2 concise sentences evaluating whether their approach is sound",
+  "label": "Solid Approach — Enough to Pass | Getting Close | Needs More Detail",
+  "summary": "1-2 concise sentences evaluating whether their approach covers enough to pass on its own",
   "goodPoints": ["specific strength 1", "strength 2"],
   "missingPoints": ["specific gap/risk 1", "gap 2"],
-  "hint": "1 concise non-spoiling nudge to improve the approach"
+  "hint": "1 concise non-spoiling nudge (or note they can finish without coding if solid)"
 }`;
 
     const userPrompt = `Role: ${role?.label || 'SDE'} (${yoe || 2} YoE) | Domain: ${domain?.label || 'Engineering'}
@@ -426,10 +427,11 @@ app.post('/api/interview/evaluate-round', async (req, res) => {
 
   try {
     const rubricList = rubricWeights.map((w) => `- ${w.key} (${w.label}, weight ${w.weight}%)`).join('\n');
-    const systemPrompt = `You are a calibrated hiring-committee interviewer judging a software engineering mock interview round.
-Be rigorous, honest, and specific — just like real ${companyTrack?.label} calibration bars for ${role?.label} (${yoe} YoE).
-If the code has bugs, missing edge cases, or wrong complexity, call them out explicitly with concrete examples!
-If the answer is thin or blank, score it honestly low (1–3). Do NOT inflate scores.
+    const systemPrompt = `You are a calibrated hiring-committee interviewer judging a modern software engineering mock interview round.
+Use APPROACH-FIRST grading (matching modern AI-era interviews): engineering reasoning, invariants, complexity, trade-offs, and edge cases carry the highest weight — typing full boilerplate code is OPTIONAL.
+- If the candidate explains a sound approach covering the majority of core concepts, complexity, and edge cases — even with minimal, partial, or NO code — award a passing score (Hire / Strong Hire, 7.2–9.0+) and do NOT penalize them for skipping syntax/code.
+- If they did write code, review it for bugs as bonus verification signal.
+- Only score low (1–4) when the core approach/reasoning itself is missing, thin, or fundamentally flawed. Do NOT inflate genuinely weak answers.
 
 Return STRICT JSON matching this exact schema:
 {

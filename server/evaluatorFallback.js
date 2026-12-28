@@ -98,15 +98,15 @@ export function fallbackCheckApproach({ question, roundType, approach = '' }) {
 
   let verdict = 'needs_work';
   let label = 'Needs More Detail';
-  let summary = 'Your approach is heading in a reasonable direction, but needs sharper technical invariants before coding.';
-  if (ratio >= 0.42 && (hasComplexity || hasTradeoffs) && words >= 22) {
+  let summary = 'Your approach is heading in a reasonable direction, but needs sharper core ideas before submitting.';
+  if (ratio >= 0.42 && (hasComplexity || hasTradeoffs || hasEdgeCases) && words >= 20) {
     verdict = 'solid';
-    label = 'Solid Approach';
-    summary = 'Your approach covers the right core ideas and is strong enough to start implementing cleanly.';
+    label = 'Solid Approach — Enough to Pass';
+    summary = 'Your approach covers the majority of key ideas, trade-offs, and constraints — that is enough on its own, so coding is optional.';
   } else if (ratio >= 0.2 || matched.length >= 2 || words >= 25) {
     verdict = 'partial';
     label = 'Getting Close';
-    summary = 'Good start — tighten the missing details below before moving into code so you hit full hiring-bar signal.';
+    summary = 'Good start — tighten the missing details below and your approach alone will meet the hiring bar (full code is optional).';
   }
 
   return {
@@ -116,7 +116,7 @@ export function fallbackCheckApproach({ question, roundType, approach = '' }) {
     goodPoints: goodPoints.slice(0, 3),
     missingPoints: missingPoints.slice(0, 3),
     hint: verdict === 'solid'
-      ? 'Double-check your trickiest boundary case before writing the final lines.'
+      ? 'Ready to click Finish Round & Judge — or optionally add code/tests for extra bonus verification.'
       : question?.hints?.[0] || 'State the core invariant and verify it on a small edge-case input.',
     engine: 'rubric-fallback',
   };
@@ -136,9 +136,11 @@ export function fallbackEvaluateRound({
   const answerText = (writtenAnswer || '').trim();
   const codeText = (code || '').trim();
   const followUpText = followUpHistory.map((f) => `${f.answer || ''}`).join(' ').trim();
+  const approachOnly = `${answerText}\n${followUpText}`.trim();
   const combined = `${answerText}\n${codeText}\n${followUpText}`.toLowerCase();
 
   const words = combined.split(/\s+/).filter(Boolean).length;
+  const approachWords = approachOnly ? approachOnly.split(/\s+/).filter(Boolean).length : 0;
   const codeLines = codeText ? codeText.split('\n').filter((l) => l.trim()).length : 0;
 
   // Keyword hits from curated rubric expectations
@@ -148,27 +150,36 @@ export function fallbackEvaluateRound({
   const keywordRatio = expected.length ? matchedKeywords.length / expected.length : 0.45;
 
   const hasComplexity = /o\s*\(\s*(1|n|log|v|e|k|m)/i.test(combined);
-  const hasEdgeCases = /(edge|empty|null|overflow|duplicate|invalid|timeout|retry|zero|concurrent|race|cycle|rollback)/i.test(combined);
-  const hasStructure = words >= 60 || codeLines >= 10;
+  const hasEdgeCases = /(edge|empty|null|overflow|duplicate|invalid|timeout|retry|zero|concurrent|race|cycle|rollback|expired|negative)/i.test(combined);
+  const hasTradeoffs = /(trade-?off|vs\.?|versus|instead|alternative|because|latency|throughput|consistency|availability|memory)/i.test(combined);
+  const hasStructure = words >= 45 || codeLines >= 10;
   const hasStar = /(situation|task|action|result|metric|%|latency|improved|reduced|led|owned|benchmark)/i.test(combined);
   const isCodeRound = ['dsa', 'practical_coding', 'lld'].includes(roundType);
 
-  // Base signal weighted honestly
-  let base = 2.6;
-  if (words > 20) base += 0.9;
-  if (words > 75) base += 0.8;
-  if (words > 160) base += 0.7;
-  if (isCodeRound && codeLines >= 8) base += 1.0;
-  if (isCodeRound && codeLines >= 20) base += 0.6;
+  const hasStrongApproach =
+    approachWords >= 20 &&
+    keywordRatio >= 0.42 &&
+    (hasComplexity || hasEdgeCases || hasTradeoffs);
+
+  // Approach-first base scoring: strong reasoning alone can hit Hire / Strong Hire (7.2–9.0+)
+  let base = 2.8;
+  if (words > 18) base += 1.0;
+  if (approachWords >= 30) base += 0.9;
+  if (approachWords >= 70) base += 0.6;
+  if (words > 150) base += 0.4;
+  // Code is optional bonus signal rather than a gatekeeper
+  if (isCodeRound && codeLines >= 8) base += 0.5;
+  if (isCodeRound && codeLines >= 20) base += 0.3;
   if (followUpHistory.some((f) => (f.answer || '').trim().length > 20)) base += 0.55;
-  base += keywordRatio * 2.7;
-  if (hasEdgeCases) base += 0.45;
-  if (hasComplexity && isCodeRound) base += 0.45;
+  base += keywordRatio * 3.3;
+  if (hasEdgeCases) base += 0.5;
+  if (hasComplexity && isCodeRound) base += 0.55;
+  if (hasTradeoffs) base += 0.35;
   if (roundType === 'behavioral' && hasStar) base += 0.65;
   const hasTests = testResults && Number(testResults.total) > 0;
   if (hasTests) {
     const passRate = testResults.passed / testResults.total;
-    base += passRate * 1.8 - (1 - passRate) * 1.2;
+    base += passRate * 1.1 - (hasStrongApproach ? 0.25 : 0.6) * (1 - passRate);
   }
   base -= Math.min(hintsUsed, 2) * 0.35;
 
@@ -177,10 +188,12 @@ export function fallbackEvaluateRound({
   // Build individual rubric scores around overallScore with realistic variance
   const rubricBreakdown = rubricWeights.map((dim) => {
     let delta = 0;
-    if (dim.key === 'complexity') delta = hasComplexity ? 0.5 : -1.0;
-    if (dim.key === 'edge_cases' || dim.key === 'reliability') delta = hasEdgeCases ? 0.4 : -0.8;
-    if (dim.key === 'code_quality') delta = codeLines >= 12 ? 0.4 : -0.9;
-    if (dim.key === 'communication' || dim.key === 'structure') delta = hasStructure ? 0.4 : -0.7;
+    if (dim.key === 'complexity') delta = hasComplexity ? 0.5 : -0.9;
+    if (dim.key === 'edge_cases' || dim.key === 'reliability') delta = hasEdgeCases ? 0.4 : -0.7;
+    if (dim.key === 'code_quality') {
+      delta = codeLines >= 12 ? 0.4 : hasStrongApproach ? 0.0 : -0.6;
+    }
+    if (dim.key === 'communication' || dim.key === 'structure') delta = hasStructure ? 0.4 : -0.6;
     if (dim.key === 'impact') delta = hasStar ? 0.5 : -0.9;
     if (dim.key === 'depth' || dim.key === 'design') delta = keywordRatio >= 0.4 ? 0.4 : -0.6;
     const score = Number(clamp(overallScore + delta, 1.0, 9.8).toFixed(1));
@@ -190,7 +203,9 @@ export function fallbackEvaluateRound({
       weight: dim.weight,
       score,
       note:
-        score >= 7.5
+        dim.key === 'code_quality' && hasStrongApproach && codeLines < 8
+          ? 'Skipped full code — no penalty since your approach covered the core logic.'
+          : score >= 7.5
           ? 'Solid coverage of expected engineering concepts.'
           : score >= 5.5
           ? 'Partial signal; sharpen precision and concrete trade-offs.'
@@ -199,6 +214,9 @@ export function fallbackEvaluateRound({
   });
 
   const strengths = [];
+  if (hasStrongApproach && codeLines < 8) {
+    strengths.push('Approach alone covered the majority of core concepts, complexity, and edge cases — coding kept optional.');
+  }
   if (hasTests && testResults.passed === testResults.total) {
     strengths.push(`All ${testResults.passed}/${testResults.total} sandboxed JavaScript test cases passed.`);
   } else if (hasTests && testResults.passed > 0) {
@@ -208,7 +226,7 @@ export function fallbackEvaluateRound({
     strengths.push(`Addressed core technical concepts including: ${matchedKeywords.slice(0, 5).join(', ')}.`);
   }
   if (isCodeRound && codeLines >= 12) {
-    strengths.push(`Provided concrete implementation code (${codeLines} non-empty lines) rather than staying purely abstract.`);
+    strengths.push(`Added concrete implementation code (${codeLines} non-empty lines) as extra verification.`);
   }
   if (hasComplexity && isCodeRound) {
     strengths.push('Explicitly discussed algorithmic time/space complexity.');
@@ -227,8 +245,8 @@ export function fallbackEvaluateRound({
   if (hasTests && testResults.passed < testResults.total) {
     gaps.push(`Failed ${testResults.total - testResults.passed} of ${testResults.total} unit tests — check boundary inputs and return format.`);
   }
-  if (isCodeRound && codeLines < 8) {
-    gaps.push('Solution lacks complete executable code — interviewers expect runnable core logic and helper handling.');
+  if (isCodeRound && !hasStrongApproach && codeLines < 8) {
+    gaps.push('Deepen your step-by-step approach (data structures, complexity, edge cases) — full code is optional once your approach is clear.');
   }
   if (isCodeRound && !hasComplexity) {
     gaps.push('Missing explicit worst-case time and space complexity analysis.');
@@ -249,15 +267,17 @@ export function fallbackEvaluateRound({
   const improvements = [
     'Open with clarifying questions, assumptions, and concrete constraints before diving into the solution.',
     isCodeRound
-      ? 'Dry-run your code line-by-line on one normal case and one edge case before finalizing.'
+      ? 'Walk through one normal case and one edge case with your approach (writing full code is optional).'
       : 'State explicit trade-offs (alternatives rejected + why) to signal stronger engineering judgment.',
-    'Connect an LLM API key (Gemini, OpenAI, or Claude) in AI Settings for deep custom code-bug review and company-calibrated judging.',
+    'Connect an LLM API key (Gemini, OpenAI, or Claude) in AI Settings for deeper custom approach & code reviews.',
   ];
 
   const codeReview = isCodeRound
     ? codeLines > 0
-      ? `Rubric scan detected ${codeLines} lines of code. To get line-by-line bug detection, complexity proof verification, and idiomatic refactor suggestions, enable Live AI Judging in Settings.`
-      : 'No implementation code was submitted for this coding round. Include your full solution or structured pseudocode in the code editor.'
+      ? `Rubric scan detected ${codeLines} lines of code (bonus verification). Enable Live AI Judging in Settings for line-by-line bug detection and refactor suggestions.`
+      : hasStrongApproach
+      ? 'Approach-first pass: full code was skipped, which is fine because your explanation already covered the majority of core concepts and trade-offs.'
+      : 'No implementation code was submitted. You can pass with a clear, detailed approach alone — or optionally add code/pseudocode.'
     : 'Architecture/design scratchpad evaluated qualitatively for structural clarity and completeness.';
 
   const verdict = verdictFromScore(overallScore);
