@@ -140,13 +140,13 @@ export function InterviewRoom({
     return QUESTION_BANK.filter((q) => q.roundCategory === switcherCat);
   }, [switcherCat, round.type]);
 
-  const [writtenAnswer, setWrittenAnswer] = useState(round.draft?.writtenAnswer || '');
+  const [writtenAnswer, setWrittenAnswer] = useState(round.draft?.writtenAnswer ?? '');
   const [code, setCode] = useState(
-    round.draft?.code ||
-      question?.starterCode?.javascript ||
-      question?.starterCode?.python ||
-      question?.starterCode?.sql ||
-      question?.starterCode?.pseudocode ||
+    round.draft?.code ??
+      question?.starterCode?.javascript ??
+      question?.starterCode?.python ??
+      question?.starterCode?.sql ??
+      question?.starterCode?.pseudocode ??
       ''
   );
   const [language, setLanguage] = useState(

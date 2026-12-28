@@ -136,7 +136,13 @@ export function localEvaluateRound({
 }) {
   const roundType = round?.type || 'dsa';
   const answerText = writtenAnswer.trim();
-  const codeText = code.trim();
+  const rawCodeText = code.trim();
+  const isStarterOnly = rawCodeText
+    ? Object.values(question?.starterCode || {}).some(
+        (tpl) => String(tpl || '').replace(/\r\n/g, '\n').trim() === rawCodeText.replace(/\r\n/g, '\n')
+      )
+    : false;
+  const codeText = isStarterOnly ? '' : rawCodeText;
   const followUpText = followUpHistory.map((f) => f.answer || '').join(' ').trim();
   const approachOnly = `${answerText}\n${followUpText}`.trim();
   const combined = `${answerText}\n${codeText}\n${followUpText}`.toLowerCase();
