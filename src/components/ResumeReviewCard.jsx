@@ -16,10 +16,27 @@ import {
   Upload,
   Wand2,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { api, barTone, formatFriendlyAiError, verdictTone } from '../utils/api';
-import { extractResumeText } from '../utils/resumeParser';
-import { buildResumePdfFilename, downloadResumePdf, structuredResumeToText } from '../utils/resumePdf';
+import { extractPlainUrls, extractResumeText } from '../utils/resumeParser';
+import {
+  buildResumePdfFilename,
+  downloadResumePdf,
+  parsePlainTextToStructuredResume,
+  structuredResumeToText,
+} from '../utils/resumePdf';
+
+function toPreviewHref(raw = '') {
+  const s = String(raw || '').trim();
+  if (!s || s.startsWith('[')) return '';
+  if (/^mailto:/i.test(s)) return s;
+  if (/^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(s)) return `mailto:${s}`;
+  if (/^https?:\/\//i.test(s)) return s;
+  if (/^(?:www\.)?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+\/\S*$/i.test(s) || /^(?:github|linkedin|leetcode|codeforces|gitlab)\.com/i.test(s)) {
+    return `https://${s.replace(/^www\./i, '')}`;
+  }
+  return '';
+}
 
 function renderWithPlaceholders(text = '') {
   const parts = String(text || '').split(/(\[[^\]]+\])/g);
@@ -83,6 +100,7 @@ export function ResumeReviewCard({
   const [error, setError] = useState('');
 
   const [resumeText, setResumeText] = useState('');
+  const [extractedLinks, setExtractedLinks] = useState([]);
   const [fileMeta, setFileMeta] = useState(null); // { fileName, pages, fileType }
   const [review, setReview] = useState(null);
   const [reviewedProfileKey, setReviewedProfileKey] = useState('');
@@ -95,6 +113,14 @@ export function ResumeReviewCard({
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [copiedImproved, setCopiedImproved] = useState(false);
 
+  const liveStructured = useMemo(() => {
+    if (!improved) return null;
+    if (improvedDirty && improvedDraftText.trim()) {
+      return parsePlainTextToStructuredResume(improvedDraftText, improved.structured);
+    }
+    return improved.structured;
+  }, [improved, improvedDirty, improvedDraftText]);
+
   const currentTargetLabel = `${role.label} · ${domain.label} (${yoe} YoE)${companyName?.trim() ? ` · ${companyName.trim()}` : ` · ${companyTrack.shortLabel}`}`;
   const currentProfileKey = `${role.id}|${yoe}|${domain.id}|${companyTrack.id}|${(companyName || '').trim().toLowerCase()}`;
   const profileChanged = Boolean(review && reviewedProfileKey && reviewedProfileKey !== currentProfileKey);
@@ -106,6 +132,7 @@ export function ResumeReviewCard({
     try {
       const parsed = await extractResumeText(file);
       setResumeText(parsed.text);
+      setExtractedLinks(parsed.links || []);
       setFileMeta({ fileName: parsed.fileName, pages: parsed.pages, fileType: parsed.fileType });
       setReview(null);
       setReviewedProfileKey('');
@@ -129,6 +156,20 @@ export function ResumeReviewCard({
     if (file) handleFile(file);
   };
 
+  const getAllActiveLinks = (text) => {
+    const fromText = extractPlainUrls(text);
+    const seen = new Set();
+    const out = [];
+    for (const u of [...extractedLinks, ...fromText]) {
+      const key = String(u || '').toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/\/+$/, '');
+      if (key && !seen.has(key)) {
+        seen.add(key);
+        out.push(u);
+      }
+    }
+    return out;
+  };
+
   const handleReview = async (overrideText = null) => {
     const textToRate = typeof overrideText === 'string' ? overrideText : resumeText;
     if (textToRate.trim().length < 40) {
@@ -140,6 +181,7 @@ export function ResumeReviewCard({
     try {
       const result = await api.reviewResume({
         resumeText: textToRate,
+        extractedLinks: getAllActiveLinks(textToRate),
         fileName: fileMeta?.fileName || 'Pasted Resume',
         pageCount: typeof overrideText === 'string' ? 1 : (fileMeta?.pages || null),
         role,
@@ -172,6 +214,7 @@ export function ResumeReviewCard({
     try {
       const result = await api.improveResume({
         resumeText,
+        extractedLinks: getAllActiveLinks(resumeText),
         fileName: fileMeta?.fileName || 'Pasted Resume',
         pageCount: fileMeta?.pages || null,
         role,
@@ -205,9 +248,9 @@ export function ResumeReviewCard({
     setDownloadingPdf(true);
     setError('');
     try {
-      const targetName = buildResumePdfFilename(improved.structured, role.shortLabel || role.label);
+      const targetName = buildResumePdfFilename(liveStructured || improved.structured, role.shortLabel || role.label);
       await downloadResumePdf({
-        structured: improvedDirty ? null : improved.structured,
+        structured: liveStructured,
         plainText: improvedDraftText || structuredResumeToText(improved.structured),
         fileName: targetName,
       });
@@ -237,6 +280,7 @@ export function ResumeReviewCard({
 
   const handleClear = () => {
     setResumeText('');
+    setExtractedLinks([]);
     setFileMeta(null);
     setReview(null);
     setReviewedProfileKey('');
@@ -352,6 +396,7 @@ export function ResumeReviewCard({
                         {fileMeta.fileType}
                         {fileMeta.pages ? ` · ${fileMeta.pages} ${fileMeta.pages === 1 ? 'page' : 'pages'}` : ''}
                         {' · '}{wordCount} words extracted
+                        {extractedLinks.length > 0 ? ` · ${extractedLinks.length} ${extractedLinks.length === 1 ? 'link' : 'links'} preserved` : ''}
                       </div>
                     </div>
                   </div>
@@ -416,6 +461,18 @@ export function ResumeReviewCard({
               {companyName?.trim() ? ` · ${companyName.trim()}` : ` · ${companyTrack.shortLabel}`}
             </span>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {!isLiveAi && (
+                <button
+                  id="resume-connect-ai-btn"
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={onOpenSettings}
+                  title="Connect your own Gemini, OpenAI, or Claude API key for real AI resume review"
+                >
+                  <KeyRound size={14} />
+                  Connect AI Key
+                </button>
+              )}
               <button
                 id="improve-resume-btn"
                 type="button"
@@ -446,12 +503,14 @@ export function ResumeReviewCard({
                 {reviewing ? (
                   <>
                     <span className="spinner" />
-                    Reviewing like a Senior Dev...
+                    {isLiveAi ? 'AI Reviewing...' : 'Reviewing...'}
                   </>
                 ) : (
                   <>
                     <Sparkles size={15} />
-                    {review ? 'Re-rate Resume' : 'Rate Resume as Senior Dev'}
+                    {review
+                      ? isLiveAi ? 'Re-rate with AI' : 'Re-rate Resume'
+                      : isLiveAi ? 'Rate Resume with AI' : 'Rate Resume as Senior Dev'}
                   </>
                 )}
               </button>
@@ -754,13 +813,13 @@ export function ResumeReviewCard({
                 </div>
               </div>
 
-              {/* Live Preview Sheet OR Editable Textarea */}
-              {improvedEditMode ? (
+              {/* Live Editor + Real-Time Synced PDF Preview Sheet */}
+              {improvedEditMode && (
                 <div className="field-card">
                   <textarea
                     id="improved-resume-editor"
                     className="written-textarea"
-                    style={{ minHeight: 360, fontFamily: 'var(--font-mono)', fontSize: 12.5 }}
+                    style={{ minHeight: 280, fontFamily: 'var(--font-mono)', fontSize: 12.5 }}
                     value={improvedDraftText}
                     onChange={(e) => {
                       setImprovedDraftText(e.target.value);
@@ -768,39 +827,57 @@ export function ResumeReviewCard({
                     }}
                   />
                   <span style={{ fontSize: 11.5, color: 'var(--ink-tertiary)' }}>
-                    Tip: Replace any [bracketed] metrics with your real numbers — Download PDF will export your edited version directly.
+                    Live preview updates automatically below as you edit — Download PDF exports this exact version with clickable links.
                   </span>
                 </div>
-              ) : (
+              )}
+
+              {liveStructured && (
                 <div id="ats-paper-preview" className="ats-paper-preview">
                   <div className="ats-header">
-                    <div className="ats-name">{renderWithPlaceholders(improved.structured?.header?.name || 'Your Name')}</div>
+                    <div className="ats-name">{renderWithPlaceholders(liveStructured.header?.name || 'Your Name')}</div>
                     <div className="ats-contact">
-                      {renderWithPlaceholders(
-                        [
-                          improved.structured?.header?.contactLine,
-                          ...(improved.structured?.header?.links || []),
-                        ]
-                          .filter(Boolean)
-                          .join('  |  ')
-                      )}
+                      {[
+                        ...String(liveStructured.header?.contactLine || '').split(/\s*\|\s*/).map((s) => s.trim()).filter(Boolean),
+                        ...(Array.isArray(liveStructured.header?.links) ? liveStructured.header.links.map((s) => String(s || '').trim()).filter(Boolean) : []),
+                      ].map((tok, i, arr) => {
+                        const href = toPreviewHref(tok);
+                        const label = tok.replace(/^mailto:/i, '');
+                        return (
+                          <span key={`${tok}-${i}`}>
+                            {href ? (
+                              <a
+                                href={href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{ color: 'var(--accent)', textDecoration: 'underline', textUnderlineOffset: '2px' }}
+                              >
+                                {label}
+                              </a>
+                            ) : (
+                              renderWithPlaceholders(label)
+                            )}
+                            {i < arr.length - 1 && <span style={{ color: '#94a3b8' }}>  |  </span>}
+                          </span>
+                        );
+                      })}
                     </div>
                   </div>
 
-                  {improved.structured?.summary && (
+                  {liveStructured.summary && (
                     <div>
                       <div className="ats-sec-title">Summary</div>
                       <p style={{ fontSize: 12.5, color: '#334155', margin: 0 }}>
-                        {renderWithPlaceholders(improved.structured.summary)}
+                        {renderWithPlaceholders(liveStructured.summary)}
                       </p>
                     </div>
                   )}
 
-                  {improved.structured?.skills?.length > 0 && (
+                  {liveStructured.skills?.length > 0 && (
                     <div>
                       <div className="ats-sec-title">Technical Skills</div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 12.5, color: '#334155' }}>
-                        {improved.structured.skills.map((g, i) => (
+                        {liveStructured.skills.map((g, i) => (
                           <div key={i}>
                             {g.category && <strong style={{ color: '#0f172a' }}>{g.category}: </strong>}
                             {Array.isArray(g.items) ? g.items.join(', ') : g.items}
@@ -810,10 +887,10 @@ export function ResumeReviewCard({
                     </div>
                   )}
 
-                  {improved.structured?.experience?.length > 0 && (
+                  {liveStructured.experience?.length > 0 && (
                     <div>
                       <div className="ats-sec-title">Experience</div>
-                      {improved.structured.experience.map((exp, i) => (
+                      {liveStructured.experience.map((exp, i) => (
                         <div key={i} className="ats-entry">
                           <div className="ats-entry-top">
                             <strong>{[exp.role, exp.company].filter(Boolean).join(' — ')}</strong>
@@ -829,32 +906,49 @@ export function ResumeReviewCard({
                     </div>
                   )}
 
-                  {improved.structured?.projects?.length > 0 && (
+                  {liveStructured.projects?.length > 0 && (
                     <div>
                       <div className="ats-sec-title">Projects</div>
-                      {improved.structured.projects.map((proj, i) => (
-                        <div key={i} className="ats-entry">
-                          <div className="ats-entry-top">
-                            <span>
-                              <strong>{proj.name}</strong>
-                              {proj.techStack && <em style={{ color: '#475569', fontSize: 12 }}> | {proj.techStack}</em>}
-                            </span>
-                            {proj.link && <span className="ats-entry-meta" style={{ color: 'var(--accent)' }}>{proj.link}</span>}
+                      {liveStructured.projects.map((proj, i) => {
+                        const projHref = toPreviewHref(proj.link);
+                        return (
+                          <div key={i} className="ats-entry">
+                            <div className="ats-entry-top">
+                              <span>
+                                <strong>{proj.name}</strong>
+                                {proj.techStack && <em style={{ color: '#475569', fontSize: 12 }}> | {proj.techStack}</em>}
+                              </span>
+                              {proj.link && (
+                                projHref ? (
+                                  <a
+                                    href={projHref}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="ats-entry-meta"
+                                    style={{ color: 'var(--accent)', textDecoration: 'underline', textUnderlineOffset: '2px' }}
+                                  >
+                                    {proj.link}
+                                  </a>
+                                ) : (
+                                  <span className="ats-entry-meta" style={{ color: 'var(--accent)' }}>{proj.link}</span>
+                                )
+                              )}
+                            </div>
+                            <ul>
+                              {(proj.bullets || []).map((b, j) => (
+                                <li key={j}>{renderWithPlaceholders(b)}</li>
+                              ))}
+                            </ul>
                           </div>
-                          <ul>
-                            {(proj.bullets || []).map((b, j) => (
-                              <li key={j}>{renderWithPlaceholders(b)}</li>
-                            ))}
-                          </ul>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
 
-                  {improved.structured?.education?.length > 0 && (
+                  {liveStructured.education?.length > 0 && (
                     <div>
                       <div className="ats-sec-title">Education</div>
-                      {improved.structured.education.map((edu, i) => (
+                      {liveStructured.education.map((edu, i) => (
                         <div key={i} className="ats-entry">
                           <div className="ats-entry-top">
                             <strong>{renderWithPlaceholders(edu.school || edu.degree)}</strong>

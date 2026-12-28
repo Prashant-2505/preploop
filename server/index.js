@@ -558,6 +558,7 @@ ${roundsSummary}`;
 app.post('/api/resume/review', async (req, res) => {
   const {
     resumeText = '',
+    extractedLinks = [],
     fileName = '',
     pageCount = null,
     role,
@@ -574,11 +575,14 @@ app.post('/api/resume/review', async (req, res) => {
 
   const config = resolveLLMConfig(llmConfig);
   if (config.provider === 'demo') {
-    return res.json(fallbackReviewResume({ resumeText, fileName, pageCount, role, yoe, domain, companyTrack, companyName }));
+    return res.json(fallbackReviewResume({ resumeText, extractedLinks, fileName, pageCount, role, yoe, domain, companyTrack, companyName }));
   }
 
   try {
     const targetCompany = companyName?.trim() || companyTrack?.label || 'Top Product Tech';
+    const linksNote = Array.isArray(extractedLinks) && extractedLinks.length
+      ? `\n\n=== EXTRACTED EMBEDDED LINKS (DO NOT TREAT AS MISSING!) ===\n${extractedLinks.join('\n')}`
+      : '';
     const systemPrompt = `You are a Principal / Staff Software Engineer reviewing a candidate's resume in a real hiring screen.
 Be candid, sharp, calibrated, and genuinely helpful — just like a senior developer giving honest feedback to a mentee.
 Calibrate strictly for ${role?.label || 'SDE'} (${yoe} YoE), Domain: ${domain?.label || 'General SDE'}, Target: ${targetCompany}.
@@ -622,7 +626,7 @@ Hiring Style / Company: ${targetCompany}
 Resume File: ${fileName || 'Pasted Resume'}${pageCount ? ` (${pageCount} pages)` : ''}
 
 === RESUME TEXT ===
-${String(resumeText || '').slice(0, 18000)}`;
+${String(resumeText || '').slice(0, 18000)}${linksNote}`;
 
     const review = await callLLMJson({ config, systemPrompt, userPrompt, temperature: 0.25, maxTokens: 2400 });
     res.json({
@@ -633,7 +637,7 @@ ${String(resumeText || '').slice(0, 18000)}`;
     });
   } catch (err) {
     console.error(`[resume-review] ${config.provider}:${config.model} failed:`, err.message);
-    const fb = fallbackReviewResume({ resumeText, fileName, pageCount, role, yoe, domain, companyTrack, companyName });
+    const fb = fallbackReviewResume({ resumeText, extractedLinks, fileName, pageCount, role, yoe, domain, companyTrack, companyName });
     res.json({ ...fb, notice: 'Live AI was temporarily unavailable — reviewed with the built-in senior-dev rubric instead.' });
   }
 });
@@ -642,6 +646,7 @@ ${String(resumeText || '').slice(0, 18000)}`;
 app.post('/api/resume/improve', async (req, res) => {
   const {
     resumeText = '',
+    extractedLinks = [],
     fileName = '',
     pageCount = null,
     role,
@@ -658,22 +663,26 @@ app.post('/api/resume/improve', async (req, res) => {
 
   const config = resolveLLMConfig(llmConfig);
   if (config.provider === 'demo') {
-    return res.json(fallbackImproveResume({ resumeText, fileName, pageCount, role, yoe, domain, companyTrack, companyName }));
+    return res.json(fallbackImproveResume({ resumeText, extractedLinks, fileName, pageCount, role, yoe, domain, companyTrack, companyName }));
   }
 
   try {
     const targetCompany = companyName?.trim() || companyTrack?.label || 'Top Product Tech';
+    const linksNote = Array.isArray(extractedLinks) && extractedLinks.length
+      ? `\n\n=== EXTRACTED EMBEDDED LINKS (KEEP ALL OF THESE VERBATIM!) ===\n${extractedLinks.join('\n')}`
+      : '';
     const systemPrompt = `You are a Principal Software Engineer & elite resume editor rewriting a candidate's resume to score as close to 100/100 as possible for ${role?.label || 'SDE'} (${yoe} YoE), Domain: ${domain?.label || 'General SDE'}, Target: ${targetCompany}.
-CRITICAL HONESTY RULE: NEVER fabricate fake employers, degrees, projects, skills, or numbers!
-- Rewrite every weak bullet into crisp Action + Technical Detail + Outcome format.
-- Where a real number/metric is missing, keep the claim honest and insert a clear bracketed placeholder like [add metric: e.g., -X% latency] or [Y users] so the user fills in their true stat.
-- Strip passive phrases ("worked on", "responsible for", "helped with") and fluff buzzwords.
-- Format cleanly into standard ATS single-column sections.
+CRITICAL RULES:
+1. NEVER remove, drop, or replace ANY existing URL/link (GitHub, LinkedIn, Portfolio, LeetCode, Codeforces, project demos, email, etc.)! Copy EVERY link verbatim into header.links (or projects[].link for project-specific URLs).
+2. NEVER fabricate fake employers, degrees, projects, skills, or numbers!
+3. Rewrite every weak bullet into crisp Action + Technical Detail + Outcome format. Where a real number/metric is missing, insert a clear bracketed placeholder like [add metric: e.g., -X% latency] so the user fills in their true stat.
+4. Strip passive phrases ("worked on", "responsible for", "helped with") and fluff buzzwords.
+5. Format cleanly into standard ATS single-column sections.
 
 Return STRICT JSON matching this exact schema:
 {
   "structured": {
-    "header": { "name": "Candidate Name", "contactLine": "email | phone", "links": ["github.com/...", "linkedin.com/in/...", "portfolio URL or [add live demo URL]"] },
+    "header": { "name": "Candidate Name", "contactLine": "email | phone", "links": ["preserve EVERY original URL verbatim"] },
     "summary": "Crisp 2-line senior-calibrated summary matching target role & domain",
     "skills": [
       { "category": "Languages", "items": ["..."] },
@@ -684,7 +693,7 @@ Return STRICT JSON matching this exact schema:
       { "role": "Title", "company": "Company", "dates": "Dates", "location": "", "bullets": ["Strong action-verb bullet..."] }
     ],
     "projects": [
-      { "name": "Project Name", "techStack": "Stack", "link": "", "bullets": ["Strong technical bullet..."] }
+      { "name": "Project Name", "techStack": "Stack", "link": "original project URL if any", "bullets": ["Strong technical bullet..."] }
     ],
     "education": [
       { "school": "University", "degree": "Degree", "dates": "Dates", "details": "GPA / Coursework" }
@@ -703,16 +712,34 @@ Hiring Style / Company: ${targetCompany}
 Resume File: ${fileName || 'Pasted Resume'}${pageCount ? ` (${pageCount} pages)` : ''}
 
 === ORIGINAL RESUME ===
-${String(resumeText || '').slice(0, 18000)}`;
+${String(resumeText || '').slice(0, 18000)}${linksNote}`;
 
     const out = await callLLMJson({ config, systemPrompt, userPrompt, temperature: 0.25, maxTokens: 3200 });
+    // Safety net: ensure ZERO extracted links were dropped by the model
+    const outHeaderLinks = Array.isArray(out?.structured?.header?.links) ? [...out.structured.header.links] : [];
+    const existingBlob = JSON.stringify(out?.structured || {}).toLowerCase();
+    for (const link of extractedLinks || []) {
+      const clean = String(link || '').replace(/^mailto:/i, '').trim();
+      const norm = clean.toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/\/+$/, '');
+      if (norm && !existingBlob.includes(norm)) {
+        outHeaderLinks.push(clean);
+      }
+    }
+
     res.json({
       ...out,
+      structured: {
+        ...(out?.structured || {}),
+        header: {
+          ...(out?.structured?.header || {}),
+          links: outHeaderLinks,
+        },
+      },
       engine: `${config.provider}:${config.model}`,
     });
   } catch (err) {
     console.error(`[resume-improve] ${config.provider}:${config.model} failed:`, err.message);
-    const fb = fallbackImproveResume({ resumeText, fileName, pageCount, role, yoe, domain, companyTrack, companyName });
+    const fb = fallbackImproveResume({ resumeText, extractedLinks, fileName, pageCount, role, yoe, domain, companyTrack, companyName });
     res.json({ ...fb, notice: 'Live AI was temporarily unavailable — improved using the built-in ATS & senior-dev rewriter instead.' });
   }
 });

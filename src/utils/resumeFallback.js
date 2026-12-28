@@ -92,6 +92,7 @@ function verdictFromScore(score) {
 
 export function localReviewResume({
   resumeText = '',
+  extractedLinks = [],
   fileName = '',
   pageCount = null,
   role,
@@ -102,6 +103,8 @@ export function localReviewResume({
 }) {
   const text = String(resumeText || '').trim();
   const lower = text.toLowerCase();
+  const linksBlob = Array.isArray(extractedLinks) ? extractedLinks.join(' ').toLowerCase() : '';
+  const combinedForLinks = `${lower} ${linksBlob}`;
   const words = text ? text.split(/\s+/).filter(Boolean).length : 0;
   const lines = text ? text.split('\n').map((l) => l.trim()).filter(Boolean) : [];
   const roleId = role?.id || 'sde1';
@@ -113,10 +116,10 @@ export function localReviewResume({
   const hasProjects = /(projects?|personal work|academic projects?|open[- ]source)/i.test(text);
   const hasSkills = /(skills?|technologies|tech stack|languages|tools)/i.test(text);
   const hasEducation = /(education|b\.?tech|b\.?e\.?|b\.?s\.?|m\.?s\.?|m\.?tech|university|college|institute|cgpa|gpa)/i.test(text);
-  const hasEmail = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(text);
-  const hasGithub = /(github\.com\/|gitlab\.com\/|github)/i.test(lower);
-  const hasLinkedin = /linkedin/i.test(lower);
-  const hasLiveLink = /(https?:\/\/|vercel\.app|netlify\.app|render\.com|portfolio|demo)/i.test(lower);
+  const hasEmail = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(combinedForLinks);
+  const hasGithub = /(github\.com\/|gitlab\.com\/|github)/i.test(combinedForLinks);
+  const hasLinkedin = /linkedin/i.test(combinedForLinks);
+  const hasLiveLink = /(https?:\/\/|vercel\.app|netlify\.app|render\.com|portfolio|demo)/i.test(combinedForLinks);
 
   // Metrics & numbers (%, x, ms, req/s, users, $, INR, saved, reduced by)
   const metricMatches = text.match(/(\b\d+(?:\.\d+)?\s*%|\b\d+(?:\.\d+)?\s*[x×]\b|\b\d+(?:,\d{3})+\+?|\b\d+\s*(?:ms|sec|s|k|m|b|qps|rps|req\/s|users|requests|services|apis|hrs?|hours?|days?|gb|tb|mb)\b|\$\s*\d[\d,.]*[kmb]?|₹\s*\d[\d,.]*)/gi) || [];
@@ -430,7 +433,7 @@ function parseResumeSections(rawText = '') {
     if (/^(projects?|personal projects?|academic projects?|key projects?|open[- ]source)$/i.test(clean)) return 'projects';
     if (/^(skills?|technical skills?|technologies|tech stack|tools & technologies)$/i.test(clean)) return 'skills';
     if (/^(education|academics?)$/i.test(clean)) return 'education';
-    if (/^(certifications?|achievements?|awards?|publications?|honors?)$/i.test(clean)) return 'other';
+    if (/^(links?|profiles?|certifications?|achievements?|awards?|publications?|honors?)$/i.test(clean)) return 'other';
     return null;
   };
 
@@ -491,8 +494,30 @@ function groupLinesIntoEntries(lines = [], roleId = 'sde1') {
   return { entries, upgradedCount, placeholderCount };
 }
 
+function collectAllUniqueLinks(resumeText = '', extractedLinks = []) {
+  const rawList = [...(Array.isArray(extractedLinks) ? extractedLinks : [])];
+  const fullUrlRe = /(?:https?:\/\/|mailto:)[^\s|)>"'\]]+/gi;
+  const bareDomainRe = /(?:^|[\s|,(])((?:www\.)?(?:github\.com|linkedin\.com|leetcode\.com|codeforces\.com|codechef\.com|hackerrank\.com|medium\.com|gitlab\.com|kaggle\.com|huggingface\.co)\/[A-Za-z0-9._~:/?#[\]@!$&'*+,;=-]+)/gi;
+
+  for (const m of String(resumeText || '').matchAll(fullUrlRe)) rawList.push(m[0]);
+  for (const m of String(resumeText || '').matchAll(bareDomainRe)) rawList.push(m[1]);
+
+  const seen = new Set();
+  const out = [];
+  for (const raw of rawList) {
+    const cleaned = String(raw || '').replace(/^mailto:/i, '').trim().replace(/[),.;]+$/, '');
+    if (!cleaned || /^tel:/i.test(cleaned)) continue;
+    const key = cleaned.toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/\/+$/, '');
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(cleaned);
+  }
+  return out;
+}
+
 export function localImproveResume({
   resumeText = '',
+  extractedLinks = [],
   fileName = '',
   pageCount = null,
   role,
@@ -501,17 +526,17 @@ export function localImproveResume({
   companyTrack,
   companyName = '',
 }) {
-  const beforeReview = localReviewResume({ resumeText, fileName, pageCount, role, yoe, domain, companyTrack, companyName });
+  const beforeReview = localReviewResume({ resumeText, extractedLinks, fileName, pageCount, role, yoe, domain, companyTrack, companyName });
   const sections = parseResumeSections(resumeText);
   const roleId = role?.id || 'sde1';
   const rawLower = String(resumeText || '').toLowerCase();
 
-  // Header extraction
+  // Header extraction — preserve ALL real links verbatim!
   const emailMatch = resumeText.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
   const phoneMatch = resumeText.match(/(?:\+?\d{1,3}[\s.-]?)?\(?\d{3,5}\)?[\s.-]?\d{3}[\s.-]?\d{4}/);
-  const githubMatch = resumeText.match(/(?:https?:\/\/)?(?:www\.)?github\.com\/[A-Za-z0-9_.-]+/i);
-  const linkedinMatch = resumeText.match(/(?:https?:\/\/)?(?:www\.)?linkedin\.com\/in\/[A-Za-z0-9_.-]+/i);
-  const portfolioMatch = resumeText.match(/https?:\/\/(?!(?:www\.)?(?:github|linkedin)\.com)[A-Za-z0-9.-]+\.[A-Za-z]{2,}[^\s|)]*/i);
+  const allFoundLinks = collectAllUniqueLinks(resumeText, extractedLinks).filter(
+    (l) => !emailMatch || l.toLowerCase() !== emailMatch[0].toLowerCase()
+  );
 
   const firstHeaderLine = sections.header[0] || '';
   const guessedName = firstHeaderLine.split('|')[0].replace(/[<>,]+$/g, '').trim();
@@ -522,22 +547,18 @@ export function localImproveResume({
     phoneMatch?.[0] || '',
   ].filter(Boolean);
 
-  const links = [];
+  // Keep every existing link verbatim (never replace real links with placeholders!)
+  const links = [...allFoundLinks];
   const placeholdersToFill = [];
-  if (githubMatch) links.push(githubMatch[0]);
-  else {
+  const hasGithub = links.some((l) => /github\.com|gitlab\.com/i.test(l));
+  const hasLinkedin = links.some((l) => /linkedin\.com/i.test(l));
+  if (!hasGithub) {
     links.push('[github.com/yourusername]');
     placeholdersToFill.push('Add your GitHub URL in the header so senior reviewers can verify code.');
   }
-  if (linkedinMatch) links.push(linkedinMatch[0]);
-  else {
+  if (!hasLinkedin) {
     links.push('[linkedin.com/in/yourprofile]');
     placeholdersToFill.push('Add your LinkedIn profile URL in the header.');
-  }
-  if (portfolioMatch) links.push(portfolioMatch[0]);
-  else {
-    links.push('[live-portfolio-or-demo-url]');
-    placeholdersToFill.push('Add at least one live deployed project/portfolio link.');
   }
 
   // Experience & Projects restructuring
@@ -636,7 +657,7 @@ export function localImproveResume({
     education,
   };
 
-  // Re-build plain text representation for score estimate & editing
+  // Re-build plain text representation for score estimate & editing (keeping ALL links verbatim!)
   const textParts = [
     structured.header.name,
     [structured.header.contactLine, ...structured.header.links].filter(Boolean).join(' | '),
@@ -651,7 +672,7 @@ export function localImproveResume({
       ? ['EXPERIENCE', ...structured.experience.flatMap((e) => [`${e.role}${e.company ? ` — ${e.company}` : ''}${e.dates ? ` | ${e.dates}` : ''}`, ...e.bullets.map((b) => `- ${b}`), ''])]
       : []),
     ...(structured.projects.length
-      ? ['PROJECTS', ...structured.projects.flatMap((p) => [`${p.name}${p.techStack ? ` (${p.techStack})` : ''}`, ...p.bullets.map((b) => `- ${b}`), ''])]
+      ? ['PROJECTS', ...structured.projects.flatMap((p) => [`${p.name}${p.techStack ? ` (${p.techStack})` : ''}${p.link ? ` | ${p.link}` : ''}`, ...p.bullets.map((b) => `- ${b}`), ''])]
       : []),
     'EDUCATION',
     ...structured.education.map((ed) => [ed.school, ed.degree, ed.dates, ed.details].filter(Boolean).join(' | ')),
@@ -659,6 +680,7 @@ export function localImproveResume({
   const improvedText = textParts.join('\n').trim();
   const afterReview = localReviewResume({
     resumeText: improvedText,
+    extractedLinks: allFoundLinks,
     fileName,
     pageCount: 1,
     role,
@@ -670,6 +692,7 @@ export function localImproveResume({
 
   const changesApplied = [
     'Reformatted into a clean single-column, ATS-parseable engineering layout (Summary → Skills → Experience → Projects → Education).',
+    `Preserved ${allFoundLinks.length} original link${allFoundLinks.length === 1 ? '' : 's'} verbatim as clickable hyperlinks in the exported PDF.`,
     `Added a crisp 2-line summary calibrated specifically for ${role?.label || 'SWE'} (${yoe} YoE) · ${domain?.shortLabel || 'Engineering'}.`,
     totalUpgraded > 0
       ? `Upgraded ${totalUpgraded} weak passive phrase${totalUpgraded === 1 ? '' : 's'} (e.g., "worked on" / "responsible for") to strong ownership verbs.`
@@ -677,7 +700,6 @@ export function localImproveResume({
     totalPlaceholders > 0
       ? `Inserted ${totalPlaceholders} [metric] prompt${totalPlaceholders === 1 ? '' : 's'} on unquantified bullets so you can plug in real impact stats.`
       : 'Preserved all your existing real metrics and technical stack details.',
-    'Ensured standard header link slots (GitHub, LinkedIn, Live Demo) so reviewers can verify your work immediately.',
   ];
   if (rawLower.includes('team player') || rawLower.includes('hardworking')) {
     changesApplied.push('Removed generic soft-skill clichés in favor of concrete technical signal.');
