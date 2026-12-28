@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, History, LayoutGrid, SlidersHorizontal } from 'lucide-react';
+import { BarChart3, BookOpen, GraduationCap, History, LayoutGrid, SlidersHorizontal } from 'lucide-react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AuthButton } from './components/AuthButton';
@@ -21,6 +21,7 @@ import {
 import {
   loadStudyState,
   markStudyItemReviewed,
+  recordPracticeDay,
   recordQuestionOutcome,
   removeStudyItem,
   toggleBookmark,
@@ -28,6 +29,7 @@ import {
 
 const FinalScorecard = lazy(() => import('./components/FinalScorecard').then((m) => ({ default: m.FinalScorecard })));
 const HistoryView = lazy(() => import('./components/HistoryView').then((m) => ({ default: m.HistoryView })));
+const PracticeView = lazy(() => import('./components/PracticeView').then((m) => ({ default: m.PracticeView })));
 const ProgressView = lazy(() => import('./components/ProgressView').then((m) => ({ default: m.ProgressView })));
 const RoundBankView = lazy(() => import('./components/RoundBankView').then((m) => ({ default: m.RoundBankView })));
 const SettingsModal = lazy(() => import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })));
@@ -738,6 +740,15 @@ export default function App() {
             New Loop
           </button>
           <button
+            id="nav-practice-btn"
+            type="button"
+            className={`nav-link ${view === 'practice' ? 'active' : ''}`}
+            onClick={() => setView('practice')}
+          >
+            <GraduationCap size={14} />
+            Practice
+          </button>
+          <button
             id="nav-bank-btn"
             type="button"
             className={`nav-link ${view === 'bank' ? 'active' : ''}`}
@@ -822,6 +833,17 @@ export default function App() {
           loopError={loopError}
           onResumeContextChange={setResumeContext}
         />
+      )}
+
+      {view === 'practice' && (
+        <Suspense fallback={<div className="page-shell" style={{ textAlign: 'center', color: 'var(--ink-tertiary)' }}>Loading practice studio…</div>}>
+          <PracticeView
+            llmConfig={llmConfig}
+            isLiveAi={isLiveAi}
+            onOpenInInterviewRoom={handlePracticeQuestion}
+            onPracticeActivity={() => setStudyState((prev) => recordPracticeDay(prev))}
+          />
+        </Suspense>
       )}
 
       {view === 'bank' && (
