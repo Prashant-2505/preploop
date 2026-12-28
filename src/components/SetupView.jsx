@@ -12,6 +12,7 @@ import {
   ROUND_TYPES,
 } from '../data/catalog';
 import { FEATURED_COMPANIES, findCompanyBlueprint } from '../data/companyBlueprints';
+import { ResumeReviewCard } from './ResumeReviewCard';
 
 export function SetupView({
   config,
@@ -19,6 +20,7 @@ export function SetupView({
   onStart,
   starting,
   isLiveAi,
+  llmConfig,
   onOpenSettings,
   generateFreshQuestions,
   onToggleFresh,
@@ -144,6 +146,17 @@ export function SetupView({
           live AI judging.
         </p>
       </header>
+
+      <ResumeReviewCard
+        role={role}
+        yoe={config.yoe}
+        domain={domain}
+        companyTrack={track}
+        companyName={config.companyName || ''}
+        llmConfig={llmConfig}
+        isLiveAi={isLiveAi}
+        onOpenSettings={onOpenSettings}
+      />
 
       <div className="setup-grid">
         {/* Left: Configurator */}

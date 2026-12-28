@@ -6,6 +6,7 @@ import {
   browserGenerateLoop,
   browserGenerateQuestion,
   browserGenerateSolution,
+  browserReviewResume,
   browserTestLlm,
 } from './browserLlm';
 import {
@@ -14,6 +15,7 @@ import {
   localEvaluateRound,
   localFollowUp,
 } from './fallbackEvaluator';
+import { localReviewResume } from './resumeFallback';
 
 const LLM_CONFIG_KEY = 'preploop_llm_config_v1';
 const LOCAL_SESSIONS_KEY = 'preploop_sessions_backup_v1';
@@ -166,6 +168,15 @@ export const api = {
       fallbackFn: localEvaluateFinal,
     });
   },
+  async reviewResume(payload) {
+    if (payload.llmConfig?.provider === 'demo') return localReviewResume(payload);
+    return callWithStaticBrowserFallback({
+      url: '/api/resume/review',
+      payload,
+      browserFn: browserReviewResume,
+      fallbackFn: localReviewResume,
+    });
+  },
   async listSessions() {
     if (isStaticHost) {
       try {
@@ -228,8 +239,8 @@ export const api = {
 
 export function verdictTone(verdict = '') {
   const v = verdict.toLowerCase();
-  if (v.includes('strong hire') || v === 'hire') return 'verdict-hire';
-  if (v.includes('lean hire')) return 'verdict-lean';
+  if (v.includes('strong hire') || v === 'hire' || v.includes('shortlist')) return 'verdict-hire';
+  if (v.includes('lean hire') || v.includes('borderline')) return 'verdict-lean';
   return 'verdict-no';
 }
 

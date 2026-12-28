@@ -721,3 +721,77 @@ ${roundsSummary}`;
 
   return { ...data, engine: `${provider}:${model}` };
 }
+
+export async function browserReviewResume({
+  resumeText = '',
+  fileName = '',
+  pageCount = null,
+  role,
+  yoe = 0,
+  domain,
+  companyTrack,
+  companyName = '',
+  llmConfig,
+}) {
+  const targetCompany = companyName?.trim() || companyTrack?.label || 'Top Product Tech';
+  const systemPrompt = `You are a Principal / Staff Software Engineer reviewing a candidate's resume in a real hiring screen.
+Be candid, sharp, calibrated, and genuinely helpful — just like a senior developer giving honest feedback to a mentee.
+Calibrate strictly for ${role?.label || 'SDE'} (${yoe} YoE), Domain: ${domain?.label || 'General SDE'}, Target: ${targetCompany}.
+- For SWE Intern / Entry-Level: care about real built projects, CS fundamentals, GitHub/live demos, clarity, and ownership (do NOT expect multi-team architecture).
+- For SDE-1: care about production delivery, clean code/testing, debugging, APIs, and measurable outcomes.
+- For SDE-2 / SDE-3 / Staff+: care about system design, scale/latency/reliability metrics, trade-offs, technical leadership, RFCs, mentoring, and cost/business impact.
+
+Return STRICT JSON matching this exact schema:
+{
+  "overallScore": 7.2,
+  "scoreOutOf100": 72,
+  "verdict": "Strong Shortlist | Shortlist | Borderline | Needs Rework | Reject at Screen",
+  "targetLabel": "${role?.label || 'SDE'} · ${domain?.label || 'General SDE'} (${yoe} YoE)",
+  "seniorTakeaway": "2-3 candid sentences as a senior engineer doing a 30-second screen",
+  "rubricBreakdown": [
+    { "key": "impact", "label": "Impact & Metrics", "weight": 25, "score": 7.0, "note": "Specific evidence from resume" },
+    { "key": "tech_depth", "label": "${domain?.shortLabel || 'Domain'} Stack & Depth", "weight": 20, "score": 7.5, "note": "Specific evidence" },
+    { "key": "role_fit", "label": "${role?.shortLabel || 'Role'} Level Calibration", "weight": 20, "score": 7.0, "note": "Specific evidence" },
+    { "key": "projects", "label": "Projects & Production Signal", "weight": 15, "score": 7.0, "note": "Specific evidence" },
+    { "key": "structure", "label": "Structure, Scannability & ATS", "weight": 10, "score": 7.5, "note": "Specific evidence" },
+    { "key": "proof", "label": "Proof & Links (GitHub / Live)", "weight": 10, "score": 6.5, "note": "Specific evidence" }
+  ],
+  "strengths": ["specific strength referencing actual resume content", "strength 2", "strength 3"],
+  "redFlags": ["honest red flag / weak bullet / missing signal", "red flag 2"],
+  "improvements": [
+    {
+      "priority": "High",
+      "title": "Concrete improvement title",
+      "detail": "Actionable advice tailored to this candidate's actual resume",
+      "exampleBefore": "Exact weak bullet quoted from resume (or empty string)",
+      "exampleAfter": "Stronger senior-dev rewritten bullet with metric placeholder if needed"
+    }
+  ],
+  "missingKeywords": ["high-value keyword 1", "keyword 2"],
+  "matchedKeywords": ["detected strong skill 1", "skill 2"]
+}`;
+
+  const userPrompt = `Target Role: ${role?.label || 'SDE'} (${yoe} YoE)
+Domain: ${domain?.label || 'General SDE'} (${domain?.tagline || ''})
+Hiring Style / Company: ${targetCompany}
+Resume File: ${fileName || 'Pasted Resume'}${pageCount ? ` (${pageCount} pages)` : ''}
+
+=== RESUME TEXT ===
+${String(resumeText || '').slice(0, 18000)}`;
+
+  const { data, provider, model } = await callBrowserLLMJson({
+    llmConfig,
+    systemPrompt,
+    userPrompt,
+    temperature: 0.25,
+    maxTokens: 2400,
+    returnMeta: true,
+  });
+
+  return {
+    ...data,
+    fileName: fileName || 'Pasted Resume',
+    pageCount,
+    engine: `${provider}:${model}`,
+  };
+}

@@ -747,6 +747,7 @@ export default function App() {
           onStart={handleStartLoop}
           starting={starting}
           isLiveAi={isLiveAi}
+          llmConfig={llmConfig}
           onOpenSettings={() => setSettingsOpen(true)}
           generateFreshQuestions={Boolean(llmConfig.generateFreshQuestions)}
           onToggleFresh={() =>
