@@ -245,6 +245,83 @@ Return STRICT JSON matching this schema exactly:
   }
 });
 
+// Generate a topic/sub-topic/difficulty-specific practice question via Live AI
+app.post('/api/practice/generate-question', async (req, res) => {
+  const { topic, subTopic, difficulty = 'Medium', existingTitles = [], llmConfig } = req.body || {};
+  const config = resolveLLMConfig(llmConfig);
+  if (config.provider === 'demo') {
+    return res.status(400).json({
+      ok: false,
+      error: 'Connect a free Gemini, Groq, OpenRouter, OpenAI, or Claude API key in AI Settings to generate custom practice questions.',
+    });
+  }
+
+  const validDiffs = ['Beginner', 'Easy', 'Medium', 'Hard'];
+  const targetDiff = validDiffs.includes(difficulty) ? difficulty : 'Medium';
+  const topicLabel = topic?.fullLabel || topic?.label || 'Software Engineering';
+  const targetSubTopic = String(subTopic || '').trim() || 'Core Interview Patterns';
+
+  try {
+    const systemPrompt = `You are a Staff Software Engineer writing ONE real-world interview practice question modeled on actual 2025–2026 interviews reported on LeetCode Discuss, GeeksforGeeks, Striver/TUF, HelloInterview, ByteByteGo, WorkAt.Tech, AmbitionBox, Glassdoor, TeamBlind, and Reddit.
+Return STRICT JSON matching this exact schema:
+{
+  "title": "Concise crisp interview question title",
+  "subTopic": "${targetSubTopic}",
+  "difficulty": "${targetDiff}",
+  "askedIn": ["Company1", "Company2", "Company3"],
+  "sourcePlatform": "LeetCode Discuss | GeeksforGeeks | HelloInterview / ByteByteGo | WorkAt.Tech | TakeUForward (Striver) | InterviewBit | AmbitionBox | Stackademic | Medium",
+  "prompt": "Clear markdown problem/concept question (1-3 tight paragraphs, use **bold** and \`code\`)",
+  "hint": "1 short interviewer nudge without giving away the entire answer",
+  "expectedKeywords": ["kw1", "kw2", "kw3", "kw4", "kw5", "kw6"],
+  "modelAnswer": "Crisp, interview-ready answer explaining intuition, trade-offs, and complexity/edge cases",
+  "codeSnippet": "Optional short idiomatic code/SQL/Java/JS snippet (empty string if pure conceptual)",
+  "followUp": "1 sharp follow-up question interviewers ask next"
+}`;
+
+    const userPrompt = `Create ONE high-signal **${targetDiff}** practice question for:
+- Topic: ${topicLabel} (${topic?.id || 'dsa'})
+- Sub-Topic: ${targetSubTopic}
+- Avoid repeating these titles: ${(existingTitles || []).slice(0, 25).join(', ') || 'None'}`;
+
+    const { data: generated, groundingSources, usedWebSearch } = await callLLMJson({
+      config,
+      systemPrompt,
+      userPrompt,
+      temperature: 0.65,
+      maxTokens: 2048,
+      useWebSearch: true,
+      returnMeta: true,
+    });
+
+    const primarySource = groundingSources[0];
+    res.json({
+      ok: true,
+      engine: `${config.provider}:${config.model}`,
+      usedWebSearch,
+      question: {
+        id: `p-ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        topic: topic?.id || 'dsa',
+        subTopic: String(generated.subTopic || targetSubTopic).trim(),
+        difficulty: validDiffs.includes(generated.difficulty) ? generated.difficulty : targetDiff,
+        title: String(generated.title || `${targetSubTopic} (${targetDiff}) Practice`).trim(),
+        prompt: String(generated.prompt || '').trim(),
+        askedIn: Array.isArray(generated.askedIn) && generated.askedIn.length ? generated.askedIn.slice(0, 5) : ['Top Product Companies'],
+        sourcePlatform: primarySource?.platform || generated.sourcePlatform || (usedWebSearch ? 'Live Web Search' : 'Live AI'),
+        sourceUrl: primarySource?.url || '',
+        hint: String(generated.hint || '').trim(),
+        expectedKeywords: Array.isArray(generated.expectedKeywords) ? generated.expectedKeywords.slice(0, 8) : [],
+        modelAnswer: String(generated.modelAnswer || '').trim(),
+        codeSnippet: String(generated.codeSnippet || '').trim() || undefined,
+        followUp: String(generated.followUp || '').trim(),
+        generatedByAi: true,
+      },
+    });
+  } catch (err) {
+    console.error(`[practice/generate-question] ${config.provider}:${config.model} failed:`, err.message);
+    res.status(502).json({ ok: false, error: err.message });
+  }
+});
+
 // Generate a complete solution in any target programming language via Live AI
 app.post('/api/interview/solution', async (req, res) => {
   const { question, language = 'javascript', role, domain, llmConfig } = req.body || {};

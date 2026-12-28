@@ -5,6 +5,10 @@
  * Every topic has structured sub-topics and real-interview-based questions.
  */
 
+import { BACKEND_EXTRA_PRACTICE_QUESTIONS } from './practiceBankBackendExtra.js';
+import { DSA_EXTRA_PRACTICE_QUESTIONS } from './practiceBankDsaExtra.js';
+import { JAVA_SPRING_EXTRA_PRACTICE_QUESTIONS } from './practiceBankJavaSpringExtra.js';
+import { SYSTEM_EXTRA_PRACTICE_QUESTIONS } from './practiceBankSystemExtra.js';
 import { TECH_PRACTICE_QUESTIONS } from './practiceBankTech.js';
 
 export const DIFFICULTY_LEVELS = ['Beginner', 'Easy', 'Medium', 'Hard'];
@@ -14,15 +18,23 @@ export const PRACTICE_TOPICS = [
     id: 'dsa',
     label: 'DSA',
     fullLabel: 'Data Structures & Algorithms',
-    description: 'Core interview patterns from arrays & two pointers to trees, graphs & DP.',
+    description: 'NeetCode 150 & Striver A2Z patterns from arrays & pointers to tries, Union-Find & DP.',
     subTopics: [
       'Arrays',
       'Two Pointers',
       'Hash Map',
       'Sliding Window',
+      'Prefix Sum & Intervals',
       'Binary Search',
       'Stack & Queue',
+      'Linked List',
+      'Heap / Priority Queue',
+      'Greedy',
+      'Backtracking & Recursion',
       'Trees & Graphs',
+      'Tries & Strings',
+      'Bit Manipulation',
+      'Union-Find & Shortest Path',
       'Dynamic Programming',
     ],
   },
@@ -30,25 +42,38 @@ export const PRACTICE_TOPICS = [
     id: 'hld',
     label: 'HLD',
     fullLabel: 'High-Level Design',
-    description: 'Caching, scaling, DB sharding, queues, rate limiting & distributed trade-offs.',
+    description: 'HelloInterview & ByteByteGo topics: caching, consistent hashing, CAP, queues, geo & classic systems.',
     subTopics: [
       'Caching',
       'Scaling & LB',
+      'Consistent Hashing',
+      'CAP & Consistency',
       'Databases',
       'Sharding & Partitioning',
+      'Unique ID & Snowflakes',
+      'Storage, CDN & Blob',
       'Queues & Streaming',
+      'Real-Time (WS / SSE)',
+      'Search & Geospatial',
       'Resilience & Rate Limiting',
+      'Classic Systems (URL/Feed/Chat)',
     ],
   },
   {
     id: 'lld',
     label: 'LLD',
     fullLabel: 'Low-Level Design',
-    description: 'SOLID principles, GoF design patterns, OOP modeling & concurrency.',
+    description: 'SOLID, GoF patterns, machine coding classics (Splitwise, Pub/Sub), booking & state machines.',
     subTopics: [
       'SOLID Principles',
       'Design Patterns',
+      'Creational & Structural Patterns',
+      'Behavioral Patterns',
       'OOP Modeling',
+      'Machine Coding Classics',
+      'Booking & Inventory LLD',
+      'State Machine & Workflows',
+      'Caching & Eviction LLD',
       'Concurrency & Thread-Safety',
       'Schema & API Design',
     ],
@@ -57,25 +82,37 @@ export const PRACTICE_TOPICS = [
     id: 'java',
     label: 'Java',
     fullLabel: 'Java & JVM Internals',
-    description: 'Core OOP, HashMap internals, concurrency, virtual threads, GC & streams.',
+    description: 'Core Java, Strings/Records, HashMap, JMM/Locks, CompletableFuture, ClassLoaders, GC & Java 21.',
     subTopics: [
       'Core Java & OOP',
+      'Strings, Immutability & Records',
       'Collections & HashMap Internals',
+      'Exceptions & Generics',
+      'Java Memory Model & Locks',
       'Concurrency & Virtual Threads',
+      'CompletableFuture & Executors',
       'JVM / Memory / GC',
+      'ClassLoading & Reflection',
       'Streams & Lambdas',
+      'Java 17–21+ Modern Features',
     ],
   },
   {
     id: 'spring',
     label: 'Spring Boot',
     fullLabel: 'Spring Boot & Ecosystem',
-    description: 'IoC/DI, bean lifecycle, REST validation, JPA N+1, @Transactional & Resilience4j.',
+    description: 'Auto-config, Bean lifecycle, AOP proxies, JPA N+1, @Transactional, Security/JWT, Kafka & Testcontainers.',
     subTopics: [
       'IoC / DI & Bean Lifecycle',
+      'Auto-Configuration & Starters',
+      'Spring AOP & Proxies',
       'REST Controllers & Validation',
       'Spring Data JPA & Hibernate',
       'Transactions & Caching',
+      'Spring Security, JWT & OAuth2',
+      'Kafka & Event-Driven Spring',
+      'Testing (MockMvc / Testcontainers)',
+      'Actuator, Profiles & Config',
       'Microservices & Resilience4j',
     ],
   },
@@ -83,14 +120,20 @@ export const PRACTICE_TOPICS = [
     id: 'backend',
     label: 'Backend',
     fullLabel: 'Backend Engineering',
-    description: 'API design, SQL indexing, isolation levels, JWT auth, webhooks & observability.',
+    description: 'API design, SQL EXPLAIN, isolation, Saga/Outbox, Redis locks, HTTP/TLS, pagination & SRE debugging.',
     subTopics: [
       'REST / gRPC / API Design',
       'SQL & Indexing',
+      'Query Optimization & EXPLAIN',
       'Transactions & Isolation',
+      'Distributed Transactions (Saga/Outbox)',
+      'Redis & Distributed Locks',
       'Auth / OAuth / JWT',
       'Idempotency & Webhooks',
+      'HTTP, TLS & Networking',
+      'Pagination, Rate Limits & API Versioning',
       'Observability & Debugging',
+      'Reliability, SRE & Incident Response',
     ],
   },
 ];
@@ -382,7 +425,14 @@ const CORE_PRACTICE_QUESTIONS = [
   },
 ];
 
-export const PRACTICE_QUESTIONS = [...CORE_PRACTICE_QUESTIONS, ...TECH_PRACTICE_QUESTIONS];
+export const PRACTICE_QUESTIONS = [
+  ...CORE_PRACTICE_QUESTIONS,
+  ...DSA_EXTRA_PRACTICE_QUESTIONS,
+  ...SYSTEM_EXTRA_PRACTICE_QUESTIONS,
+  ...TECH_PRACTICE_QUESTIONS,
+  ...JAVA_SPRING_EXTRA_PRACTICE_QUESTIONS,
+  ...BACKEND_EXTRA_PRACTICE_QUESTIONS,
+];
 
 export function getTopicById(id) {
   return PRACTICE_TOPICS.find((t) => t.id === id) || PRACTICE_TOPICS[0];

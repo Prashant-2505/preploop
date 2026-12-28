@@ -853,6 +853,7 @@ export default function App() {
           <PracticeView
             llmConfig={llmConfig}
             isLiveAi={isLiveAi}
+            onOpenSettings={() => setSettingsOpen(true)}
             onOpenInInterviewRoom={handlePracticeQuestion}
             onPracticeActivity={() => setStudyState((prev) => recordPracticeDay(prev))}
           />

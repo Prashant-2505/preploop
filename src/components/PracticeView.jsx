@@ -8,6 +8,7 @@ import {
   Search,
   Shuffle,
   Sparkles,
+  Trash2,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -18,6 +19,7 @@ import { isTtsSupported, speakText, stopSpeaking } from '../utils/voiceTts';
 import { VoiceDictationButton } from './VoiceDictationButton';
 
 const PRACTICE_STORAGE_KEY = 'preploop_practice_progress_v1';
+const AI_QUESTIONS_STORAGE_KEY = 'preploop_practice_ai_questions_v1';
 
 function loadPracticeProgress() {
   try {
@@ -33,6 +35,25 @@ function loadPracticeProgress() {
 function savePracticeProgress(map) {
   try {
     localStorage.setItem(PRACTICE_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function loadAiQuestions() {
+  try {
+    const raw = localStorage.getItem(AI_QUESTIONS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveAiQuestions(list) {
+  try {
+    localStorage.setItem(AI_QUESTIONS_STORAGE_KEY, JSON.stringify(list.slice(0, 100)));
   } catch {
     // ignore storage quota errors
   }
@@ -95,6 +116,7 @@ function renderBoldAndCode(text = '') {
 export function PracticeView({
   llmConfig,
   isLiveAi,
+  onOpenSettings,
   onOpenInInterviewRoom,
   onPracticeActivity,
 }) {
@@ -105,6 +127,7 @@ export function PracticeView({
   const [search, setSearch] = useState('');
 
   const [progressMap, setProgressMap] = useState(() => loadPracticeProgress());
+  const [aiQuestions, setAiQuestions] = useState(() => loadAiQuestions());
   const [activeId, setActiveId] = useState(() => PRACTICE_QUESTIONS[0]?.id || '');
 
   const [answerDraft, setAnswerDraft] = useState('');
@@ -115,14 +138,31 @@ export function PracticeView({
   const [checkError, setCheckError] = useState('');
   const [speaking, setSpeaking] = useState(false);
 
+  const [generatingAi, setGeneratingAi] = useState(false);
+  const [aiGenError, setAiGenError] = useState('');
+  const [customSubTopic, setCustomSubTopic] = useState('');
+
   const activeTopic = getTopicById(topicId);
 
   useEffect(() => () => stopSpeaking(), []);
 
-  const topicQuestions = useMemo(
-    () => PRACTICE_QUESTIONS.filter((q) => q.topic === topicId),
-    [topicId]
+  const allQuestions = useMemo(
+    () => [...aiQuestions, ...PRACTICE_QUESTIONS],
+    [aiQuestions]
   );
+
+  const topicQuestions = useMemo(
+    () => allQuestions.filter((q) => q.topic === topicId),
+    [allQuestions, topicId]
+  );
+
+  const dynamicSubTopics = useMemo(() => {
+    const base = [...activeTopic.subTopics];
+    topicQuestions.forEach((q) => {
+      if (q.subTopic && !base.includes(q.subTopic)) base.push(q.subTopic);
+    });
+    return base;
+  }, [activeTopic, topicQuestions]);
 
   const diffCounts = useMemo(() => {
     const base = subTopic === 'all' ? topicQuestions : topicQuestions.filter((q) => q.subTopic === subTopic);
@@ -170,8 +210,67 @@ export function PracticeView({
     setTopicId(nextTopicId);
     setSubTopic('all');
     setDifficulty('all');
-    const first = PRACTICE_QUESTIONS.find((q) => q.topic === nextTopicId);
+    setCustomSubTopic('');
+    setAiGenError('');
+    const first = allQuestions.find((q) => q.topic === nextTopicId);
     if (first) selectQuestion(first);
+  };
+
+  const handleGenerateWithAi = async () => {
+    setAiGenError('');
+    if (!isLiveAi) {
+      setAiGenError('Connect a free Gemini, Groq, OpenRouter, OpenAI, or Claude key in AI Settings to generate unlimited practice questions.');
+      onOpenSettings?.();
+      return;
+    }
+    const targetSubTopic =
+      customSubTopic.trim() ||
+      (subTopic !== 'all' ? subTopic : activeTopic.subTopics[Math.floor(Math.random() * activeTopic.subTopics.length)]);
+    const targetDiff = difficulty !== 'all' ? difficulty : 'Medium';
+
+    setGeneratingAi(true);
+    try {
+      const res = await api.generatePracticeQuestion({
+        topic: activeTopic,
+        subTopic: targetSubTopic,
+        difficulty: targetDiff,
+        existingTitles: topicQuestions.map((q) => q.title).slice(0, 25),
+        llmConfig,
+      });
+      if (!res?.question?.title || !res?.question?.prompt) {
+        throw new Error('AI returned an incomplete question. Please try again.');
+      }
+      const created = res.question;
+      setAiQuestions((prev) => {
+        const next = [created, ...prev];
+        saveAiQuestions(next);
+        return next;
+      });
+      setSubTopic(created.subTopic || 'all');
+      setDifficulty('all');
+      setStatusFilter('all');
+      setSearch('');
+      setCustomSubTopic('');
+      selectQuestion(created);
+    } catch (err) {
+      setAiGenError(
+        formatFriendlyAiError(err, 'Could not generate a practice question right now. Please try again.')
+      );
+    } finally {
+      setGeneratingAi(false);
+    }
+  };
+
+  const handleDeleteAiQuestion = (questionId) => {
+    setAiQuestions((prev) => {
+      const next = prev.filter((q) => q.id !== questionId);
+      saveAiQuestions(next);
+      return next;
+    });
+    if (activeId === questionId) {
+      const fallback = PRACTICE_QUESTIONS.find((q) => q.topic === topicId);
+      if (fallback) selectQuestion(fallback);
+    }
   };
 
   const handleTogglePracticed = (questionId, extra = {}) => {
@@ -277,27 +376,31 @@ export function PracticeView({
     });
   };
 
-  const totalSolved = PRACTICE_QUESTIONS.filter((q) => progressMap[q.id]?.practiced).length;
+  const totalSolved = allQuestions.filter((q) => progressMap[q.id]?.practiced).length;
+  const totalSubTopics = PRACTICE_TOPICS.reduce((acc, t) => acc + t.subTopics.length, 0);
 
   return (
     <main className="page-shell">
       <header className="hero-block" style={{ maxWidth: 880, marginBottom: 22 }}>
-        <div className="hero-kicker">Structured Topic Practice · {totalSolved}/{PRACTICE_QUESTIONS.length} Mastered</div>
+        <div className="hero-kicker">
+          Structured Topic Practice · {totalSolved}/{allQuestions.length} Mastered · {totalSubTopics} Sub-Topics
+          {aiQuestions.length > 0 ? ` · ${aiQuestions.length} AI Added` : ''}
+        </div>
         <h1 className="hero-title">
           Practice every topic, <em>step by step</em>.
         </h1>
         <p className="hero-subtitle">
-          Drill real interview questions organized by <strong>Topic</strong> (DSA, HLD, LLD, Java,
-          Spring Boot, Backend), <strong>Sub-Topic</strong> (Two Pointers, Caching, Sharding, HashMap
-          Internals, JPA N+1…), and <strong>Difficulty</strong> (Beginner → Hard) — with instant
-          feedback, hints, and model answers.
+          Drill <strong>{PRACTICE_QUESTIONS.length}+ curated real-interview questions</strong> across 6 topics
+          and <strong>{totalSubTopics} sub-topics</strong> (NeetCode 150, Striver A2Z, HelloInterview, ByteByteGo,
+          WorkAt.Tech, Spring Boot &amp; Backend) — or generate <strong>fresh questions with Live AI</strong> for any
+          sub-topic &amp; difficulty.
         </p>
       </header>
 
       {/* Topic Selector Cards */}
       <section className="practice-topics-grid" aria-label="Practice topics">
         {PRACTICE_TOPICS.map((t) => {
-          const qs = PRACTICE_QUESTIONS.filter((q) => q.topic === t.id);
+          const qs = allQuestions.filter((q) => q.topic === t.id);
           const solved = qs.filter((q) => progressMap[q.id]?.practiced).length;
           const pct = qs.length ? Math.round((solved / qs.length) * 100) : 0;
           const active = t.id === topicId;
@@ -325,7 +428,7 @@ export function PracticeView({
       {/* Sub-Topic & Difficulty Filters */}
       <section className="practice-filter-surface">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <span className="spec-label">{activeTopic.label} Sub-Topics</span>
+          <span className="spec-label">{activeTopic.label} Sub-Topics ({dynamicSubTopics.length})</span>
           <div className="practice-pill-row">
             <button
               type="button"
@@ -334,7 +437,7 @@ export function PracticeView({
             >
               All Sub-Topics <span className="bank-cat-count">{topicQuestions.length}</span>
             </button>
-            {activeTopic.subTopics.map((st) => {
+            {dynamicSubTopics.map((st) => {
               const count = topicQuestions.filter((q) => q.subTopic === st).length;
               if (!count) return null;
               return (
@@ -404,6 +507,64 @@ export function PracticeView({
             </button>
           </div>
         </div>
+
+        {/* Live AI Question Generator Bar */}
+        <div
+          id="practice-ai-gen-bar"
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 10,
+            flexWrap: 'wrap',
+            paddingTop: 10,
+            borderTop: '1px solid var(--border-subtle)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: 1, minWidth: 220 }}>
+            <span className="spec-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, margin: 0 }}>
+              <Sparkles size={12} color="var(--accent)" />
+              AI Generator
+            </span>
+            <input
+              id="practice-custom-subtopic-input"
+              type="text"
+              className="form-input"
+              style={{ flex: 1, minWidth: 190, maxWidth: 320, padding: '6px 10px', fontSize: 12.5 }}
+              placeholder={`Custom sub-topic (or uses ${subTopic !== 'all' ? subTopic : activeTopic.label})`}
+              value={customSubTopic}
+              onChange={(e) => setCustomSubTopic(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleGenerateWithAi();
+              }}
+            />
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 11.5, color: 'var(--ink-tertiary)' }}>
+              {difficulty !== 'all' ? difficulty : 'Medium'} · Saved in browser
+            </span>
+            <button
+              id="practice-generate-ai-btn"
+              type="button"
+              className={`btn btn-sm ${isLiveAi ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={handleGenerateWithAi}
+              disabled={generatingAi}
+            >
+              <Sparkles size={13} />
+              {generatingAi
+                ? 'Generating...'
+                : isLiveAi
+                ? `Generate ${difficulty !== 'all' ? difficulty : 'Fresh'} Question`
+                : 'Generate with AI (Add Key)'}
+            </button>
+          </div>
+        </div>
+
+        {aiGenError && (
+          <div className="notice-banner" style={{ fontSize: 12.5, marginTop: 2 }}>
+            <span>{aiGenError}</span>
+          </div>
+        )}
       </section>
 
       {/* Split Practice Workspace */}
@@ -411,20 +572,31 @@ export function PracticeView({
         <div className="empty-state">
           <h3>No questions match these filters</h3>
           <p style={{ fontSize: 13.5, color: 'var(--ink-secondary)' }}>
-            Try switching difficulty to All or clearing the search bar.
+            Try switching difficulty to All, clearing the search bar, or generating a fresh question with AI.
           </p>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => {
-              setSubTopic('all');
-              setDifficulty('all');
-              setStatusFilter('all');
-              setSearch('');
-            }}
-          >
-            Reset Filters
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                setSubTopic('all');
+                setDifficulty('all');
+                setStatusFilter('all');
+                setSearch('');
+              }}
+            >
+              Reset Filters
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={handleGenerateWithAi}
+              disabled={generatingAi}
+            >
+              <Sparkles size={13} />
+              {generatingAi ? 'Generating...' : 'Generate with AI'}
+            </button>
+          </div>
         </div>
       ) : (
         <section className="practice-split">
@@ -443,8 +615,15 @@ export function PracticeView({
                   onClick={() => selectQuestion(q)}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                    <span className={`tag ${diffToneClass(q.difficulty)}`} style={{ fontSize: 10.5, padding: '2px 7px' }}>
-                      {q.difficulty}
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <span className={`tag ${diffToneClass(q.difficulty)}`} style={{ fontSize: 10.5, padding: '2px 7px' }}>
+                        {q.difficulty}
+                      </span>
+                      {q.generatedByAi && (
+                        <span className="tag tag-accent" style={{ fontSize: 10, padding: '1px 5px' }}>
+                          AI
+                        </span>
+                      )}
                     </span>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, color: isDone ? 'var(--verdict-hire)' : 'var(--ink-tertiary)' }}>
                       {isDone ? <CheckCircle2 size={13} /> : <Circle size={12} />}
@@ -470,9 +649,23 @@ export function PracticeView({
                   <span className={`tag ${diffToneClass(activeQuestion.difficulty)}`}>
                     {activeQuestion.difficulty}
                   </span>
+                  {activeQuestion.generatedByAi && (
+                    <span className="tag tag-accent">AI Generated</span>
+                  )}
                   <span className="source-chip">{activeQuestion.sourcePlatform}</span>
                 </div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {activeQuestion.generatedByAi && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      style={{ color: 'var(--verdict-no)' }}
+                      onClick={() => handleDeleteAiQuestion(activeQuestion.id)}
+                      title="Remove this AI-generated question"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  )}
                   {isTtsSupported() && (
                     <button
                       type="button"

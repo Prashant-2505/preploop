@@ -4,6 +4,7 @@ import {
   browserEvaluateRound,
   browserFollowUp,
   browserGenerateLoop,
+  browserGeneratePracticeQuestion,
   browserGenerateQuestion,
   browserGenerateSolution,
   browserImproveResume,
@@ -163,6 +164,12 @@ export const api = {
       url: '/api/interview/generate-question',
       payload,
       browserFn: browserGenerateQuestion,
+    }),
+  generatePracticeQuestion: (payload) =>
+    callWithStaticBrowserFallback({
+      url: '/api/practice/generate-question',
+      payload,
+      browserFn: browserGeneratePracticeQuestion,
     }),
   generateSolution: (payload) =>
     callWithStaticBrowserFallback({

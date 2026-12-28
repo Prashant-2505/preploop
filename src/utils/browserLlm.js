@@ -610,6 +610,74 @@ Return STRICT JSON matching this schema exactly:
   };
 }
 
+export async function browserGeneratePracticeQuestion({
+  topic,
+  subTopic,
+  difficulty = 'Medium',
+  existingTitles = [],
+  llmConfig,
+}) {
+  const validDiffs = ['Beginner', 'Easy', 'Medium', 'Hard'];
+  const targetDiff = validDiffs.includes(difficulty) ? difficulty : 'Medium';
+  const topicLabel = topic?.fullLabel || topic?.label || 'Software Engineering';
+  const targetSubTopic = String(subTopic || '').trim() || 'Core Interview Patterns';
+
+  const systemPrompt = `You are a Staff Software Engineer writing ONE real-world interview practice question modeled on actual 2025–2026 interviews reported on LeetCode Discuss, GeeksforGeeks, Striver/TUF, HelloInterview, ByteByteGo, WorkAt.Tech, AmbitionBox, Glassdoor, TeamBlind, and Reddit.
+Return STRICT JSON matching this exact schema:
+{
+  "title": "Concise crisp interview question title",
+  "subTopic": "${targetSubTopic}",
+  "difficulty": "${targetDiff}",
+  "askedIn": ["Company1", "Company2", "Company3"],
+  "sourcePlatform": "LeetCode Discuss | GeeksforGeeks | HelloInterview / ByteByteGo | WorkAt.Tech | TakeUForward (Striver) | InterviewBit | AmbitionBox | Stackademic | Medium",
+  "prompt": "Clear markdown problem/concept question (1-3 tight paragraphs, use **bold** and \`code\`)",
+  "hint": "1 short interviewer nudge without giving away the entire answer",
+  "expectedKeywords": ["kw1", "kw2", "kw3", "kw4", "kw5", "kw6"],
+  "modelAnswer": "Crisp, interview-ready answer explaining intuition, trade-offs, and complexity/edge cases",
+  "codeSnippet": "Optional short idiomatic code/SQL/Java/JS snippet (empty string if pure conceptual)",
+  "followUp": "1 sharp follow-up question interviewers ask next"
+}`;
+
+  const userPrompt = `Create ONE high-signal **${targetDiff}** practice question for:
+- Topic: ${topicLabel} (${topic?.id || 'dsa'})
+- Sub-Topic: ${targetSubTopic}
+- Avoid repeating these titles: ${(existingTitles || []).slice(0, 25).join(', ') || 'None'}`;
+
+  const { data, provider, model, groundingSources, usedWebSearch } = await callBrowserLLMJson({
+    llmConfig,
+    systemPrompt,
+    userPrompt,
+    temperature: 0.65,
+    maxTokens: 2048,
+    useWebSearch: true,
+    returnMeta: true,
+  });
+
+  const primarySource = groundingSources[0];
+  return {
+    ok: true,
+    engine: `${provider}:${model}`,
+    usedWebSearch,
+    question: {
+      id: `p-ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      topic: topic?.id || 'dsa',
+      subTopic: String(data.subTopic || targetSubTopic).trim(),
+      difficulty: validDiffs.includes(data.difficulty) ? data.difficulty : targetDiff,
+      title: String(data.title || `${targetSubTopic} (${targetDiff}) Practice`).trim(),
+      prompt: String(data.prompt || '').trim(),
+      askedIn: Array.isArray(data.askedIn) && data.askedIn.length ? data.askedIn.slice(0, 5) : ['Top Product Companies'],
+      sourcePlatform: primarySource?.platform || data.sourcePlatform || (usedWebSearch ? 'Live Web Search' : 'Live AI'),
+      sourceUrl: primarySource?.url || '',
+      hint: String(data.hint || '').trim(),
+      expectedKeywords: Array.isArray(data.expectedKeywords) ? data.expectedKeywords.slice(0, 8) : [],
+      modelAnswer: String(data.modelAnswer || '').trim(),
+      codeSnippet: String(data.codeSnippet || '').trim() || undefined,
+      followUp: String(data.followUp || '').trim(),
+      generatedByAi: true,
+    },
+  };
+}
+
 export async function browserGenerateSolution({ question, language = 'javascript', role, domain, llmConfig }) {
   const systemPrompt = `You are a Staff Software Engineer writing a clean, optimal, interview-ready complete solution.
 Return STRICT JSON matching this exact schema:
