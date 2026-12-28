@@ -403,6 +403,9 @@ export default function App() {
       await persistSession(newSession);
       setRoundIndex(0);
       setView('interview');
+    } catch (err) {
+      console.error('[start-loop] failed:', err);
+      setGlobalError('Could not start the interview loop right now. Please try again or pick a different round.');
     } finally {
       setStarting(false);
     }

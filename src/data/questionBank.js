@@ -1875,9 +1875,9 @@ export function selectQuestionForRound({ roundType, roleId, domainId, companyTra
       else if (askedMatch) score += 10;
       else if ((q.companiesHint || '').toLowerCase().includes(companyLower)) score += 6;
     }
-    if (q.domains.includes(domainId)) score += 5;
-    if (q.roles.includes(roleId)) score += 4;
-    if (q.companyStyles.includes(companyTrackId)) score += 3;
+    if ((q.domains || []).includes(domainId)) score += 5;
+    if ((q.roles || []).includes(roleId)) score += 4;
+    if ((q.companyStyles || []).includes(companyTrackId)) score += 3;
     score += Math.random() * 1.2;
     return { q, score };
   });

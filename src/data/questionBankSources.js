@@ -17,6 +17,9 @@ export const SOURCE_EXPANSION_QUESTIONS = [
     sourcePlatform: 'AmbitionBox',
     sourceUrl: 'https://www.ambitionbox.com/interviews',
     sourceNote: 'Reported in Swiggy SDE-2 Backend system design interviews on AmbitionBox.',
+    companyStyles: ['indian_product', 'startup', 'faang'],
+    domains: ['backend', 'sde', 'fullstack', 'ml_ai'],
+    roles: ['sde2', 'sde3', 'staff'],
     companiesHint: 'Swiggy, Zomato, Uber, DoorDash',
     tags: ['HLD', 'GeoHash', 'WebSockets', 'Streaming'],
     prompt: `Design the backend for **live order tracking & ETA prediction** serving **2M concurrent orders** during peak dinner/IPL hours.
@@ -59,6 +62,9 @@ Cover:
     sourcePlatform: 'AmbitionBox',
     sourceUrl: 'https://www.ambitionbox.com/interviews',
     sourceNote: 'Reported across Razorpay & PhonePe SDE-2/3 backend interviews on AmbitionBox.',
+    companyStyles: ['indian_product', 'startup', 'faang'],
+    domains: ['backend', 'sde', 'fullstack'],
+    roles: ['sde2', 'sde3', 'staff'],
     companiesHint: 'Razorpay, Stripe, PhonePe, Fintech',
     tags: ['HLD', 'Fintech', 'Idempotency', 'ACID'],
     prompt: `Design an **immutable double-entry ledger** supporting payments, refunds, chargebacks, and T+1 merchant settlements.
@@ -101,6 +107,9 @@ Cover:
     sourcePlatform: 'Glassdoor',
     sourceUrl: 'https://www.glassdoor.co.in/Interview/index.htm',
     sourceNote: 'Widely reported Atlassian P4/P5 coding & LLD round on Glassdoor.',
+    companyStyles: ['faang', 'startup', 'indian_product'],
+    domains: ['backend', 'sde', 'fullstack'],
+    roles: ['sde1', 'sde2', 'sde3'],
     companiesHint: 'Atlassian, SaaS, B2B Cloud',
     tags: ['LLD', 'Clean Code', 'Dates', 'SOLID'],
     prompt: `Design an extensible **Cost Explorer** for a SaaS suite (Jira, Confluence, Loom) that calculates:
@@ -142,6 +151,9 @@ Cover:
     sourcePlatform: 'TeamBlind',
     sourceUrl: 'https://www.teamblind.com/',
     sourceNote: 'Frequently debriefed in Meta E5 & LinkedIn Senior HLD loops on TeamBlind.',
+    companyStyles: ['faang', 'indian_product', 'startup'],
+    domains: ['backend', 'sde', 'fullstack'],
+    roles: ['sde2', 'sde3', 'staff'],
     companiesHint: 'Meta, LinkedIn, Social Scale',
     tags: ['HLD', 'Fan-out', 'Ranking', 'Caching'],
     prompt: `Design a **personalized social feed** for **500M DAU** combining normal users (~300 followers) and celebrities (50M+ followers).
@@ -183,6 +195,9 @@ Address:
     sourcePlatform: 'TeamBlind',
     sourceUrl: 'https://www.teamblind.com/',
     sourceNote: 'Reported in Google L5 frontend/core editor debriefs on TeamBlind.',
+    companyStyles: ['faang', 'startup'],
+    domains: ['sde', 'frontend', 'fullstack', 'backend'],
+    roles: ['sde2', 'sde3', 'staff'],
     companiesHint: 'Google, Notion, Figma',
     tags: ['DSA', 'Trees', 'Design', 'Amortized'],
     prompt: `Design an **Undo/Redo manager** supporting linear undo/redo **and** preserving overwritten branches (like Git/Vim undo tree) with bounded memory.
@@ -227,6 +242,9 @@ Implement:
     sourcePlatform: 'Reddit / r/developersIndia',
     sourceUrl: 'https://www.reddit.com/r/developersIndia/',
     sourceNote: 'Reported in recent India fintech machine coding debriefs on r/developersIndia.',
+    companyStyles: ['indian_product', 'startup'],
+    domains: ['backend', 'sde', 'fullstack'],
+    roles: ['sde1', 'sde2', 'sde3'],
     companiesHint: 'CRED, Flipkart, India Fintech',
     tags: ['Machine Coding', 'LLD', 'Rule Engine', 'Strategy'],
     prompt: `Build an in-memory **Reward & Cashback Engine** (90-minute machine coding style):
@@ -268,6 +286,9 @@ Implement:
     sourcePlatform: 'Reddit / r/developersIndia',
     sourceUrl: 'https://www.reddit.com/r/developersIndia/',
     sourceNote: 'Common backend domain round debriefed on r/developersIndia for mobility companies.',
+    companyStyles: ['faang', 'indian_product', 'startup'],
+    domains: ['backend', 'sde'],
+    roles: ['sde2', 'sde3', 'staff'],
     companiesHint: 'Uber, Rapido, Swiggy, Mobility Tech',
     tags: ['Backend', 'Geospatial', 'Redis', 'Architecture'],
     prompt: `Compare **QuadTree**, **GeoHash**, **Google S2**, and **Uber H3** for finding the **10 nearest available drivers** within 3 km of a rider.
@@ -308,6 +329,9 @@ Explain:
     sourcePlatform: 'WorkAt.Tech',
     sourceUrl: 'https://workat.tech/machine-coding/practice/design-parking-lot-qm6hwq4wkhp8',
     sourceNote: 'One of the most practiced real machine coding specs on WorkAt.Tech.',
+    companyStyles: ['indian_product', 'startup', 'faang'],
+    domains: ['backend', 'sde', 'fullstack'],
+    roles: ['intern', 'entry', 'sde1', 'sde2'],
     companiesHint: 'Flipkart, PhonePe, Amazon, Gojek',
     tags: ['Machine Coding', 'LLD', 'OOP', 'Concurrency'],
     prompt: `Design and implement a **multi-floor Parking Lot** supporting:
@@ -348,6 +372,9 @@ Explain:
     sourcePlatform: 'WorkAt.Tech',
     sourceUrl: 'https://workat.tech/machine-coding/practice/snake-and-ladder-problem-zgtac9lxwntg',
     sourceNote: 'Popular SDE-1/Intern machine coding problem documented on WorkAt.Tech.',
+    companyStyles: ['indian_product', 'startup'],
+    domains: ['sde', 'backend', 'fullstack'],
+    roles: ['intern', 'entry', 'sde1'],
     companiesHint: 'Flipkart, Swiggy, SDE-1 / Intern',
     tags: ['Machine Coding', 'OOP', 'State', 'Clean Code'],
     prompt: `Build a clean, extensible **Snake & Ladder Game** engine:
@@ -388,6 +415,9 @@ Explain:
     sourcePlatform: 'GreatFrontEnd / BigFrontEnd',
     sourceUrl: 'https://www.greatfrontend.com/questions/javascript/deep-clone',
     sourceNote: 'High-frequency JavaScript interview coding prompt from GreatFrontEnd & BFE.dev.',
+    companyStyles: ['faang', 'startup', 'indian_product'],
+    domains: ['frontend', 'fullstack', 'sde'],
+    roles: ['entry', 'sde1', 'sde2', 'sde3'],
     companiesHint: 'Frontend / Full-Stack (Big Tech & India Product)',
     tags: ['JavaScript', 'Frontend', 'Recursion', 'WeakMap'],
     prompt: `Implement \`deepClone(value)\` in JavaScript without calling \`structuredClone\` or \`JSON.parse(JSON.stringify(...))\`.
@@ -431,6 +461,9 @@ Must properly clone:
     sourcePlatform: 'GreatFrontEnd / BigFrontEnd',
     sourceUrl: 'https://www.greatfrontend.com/questions',
     sourceNote: 'Core frontend performance deep-dive reported across GreatFrontEnd & Big Tech loops.',
+    companyStyles: ['faang', 'startup', 'indian_product'],
+    domains: ['frontend', 'fullstack'],
+    roles: ['sde1', 'sde2', 'sde3', 'staff'],
     companiesHint: 'Frontend / Full-Stack',
     tags: ['React', 'Performance', 'DOM', 'Accessibility'],
     prompt: `Explain how to design a **windowed/virtualized list** rendering **100,000 items** smoothly at 60 FPS in React.
@@ -470,6 +503,9 @@ Cover:
     sourcePlatform: 'HelloInterview / ByteByteGo',
     sourceUrl: 'https://www.hellointerview.com/learn/system-design/problem-breakdowns/ticketmaster',
     sourceNote: 'Gold-standard HLD breakdown popularized by HelloInterview & widely asked in India/Global loops.',
+    companyStyles: ['faang', 'indian_product', 'startup'],
+    domains: ['backend', 'sde', 'fullstack'],
+    roles: ['sde1', 'sde2', 'sde3', 'staff'],
     companiesHint: 'BookMyShow, Ticketmaster, High-Contention Systems',
     tags: ['HLD', 'Distributed Locks', 'Waiting Room', 'Concurrency'],
     prompt: `Design **BookMyShow / Ticketmaster** where **1 million users** rush simultaneously for **50,000 concert seats** (IPL / Coldplay drop).
@@ -509,6 +545,9 @@ Cover:
     sourcePlatform: 'TakeUForward (Striver)',
     sourceUrl: 'https://takeuforward.org/binary-search/koko-eating-bananas/',
     sourceNote: 'Core Binary Search on Answer pattern featured in Striver A2Z / TakeUForward SDE sheet.',
+    companyStyles: ['faang', 'indian_product', 'startup'],
+    domains: ['sde', 'backend', 'fullstack', 'frontend', 'ml_ai'],
+    roles: ['intern', 'entry', 'sde1', 'sde2'],
     companiesHint: 'Amazon, Google, Flipkart, Microsoft',
     tags: ['DSA', 'Binary Search', 'Greedy'],
     prompt: `Given array \`piles\` (or job batch sizes) and deadline \`h\` hours, find the **minimum integer rate \`k\`** per hour such that every pile finishes within \`h\` hours. You can only work on **one pile per hour** (taking \`ceil(pile / k)\` hours).
@@ -553,6 +592,9 @@ Explain:
     sourcePlatform: 'InterviewBit',
     sourceUrl: 'https://www.interviewbit.com/problems/gas-station/',
     sourceNote: 'High-frequency greedy proof problem tagged across InterviewBit company experiences.',
+    companyStyles: ['faang', 'indian_product', 'startup'],
+    domains: ['sde', 'backend', 'fullstack', 'ml_ai'],
+    roles: ['intern', 'entry', 'sde1', 'sde2'],
     companiesHint: 'Microsoft, Amazon, Google, Uber',
     tags: ['DSA', 'Greedy', 'Arrays', 'Proof'],
     prompt: `There are \`n\` gas stations along a circle. Station \`i\` provides \`gas[i]\` fuel and traveling to \`i + 1\` costs \`cost[i]\`. Return the **unique starting station index** to complete the full loop clockwise, or \`-1\` if impossible.
