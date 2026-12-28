@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   BookOpen,
@@ -19,9 +20,10 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { ROUND_TYPES } from '../data/catalog';
+import { LANGUAGES, ROUND_TYPES } from '../data/catalog';
 import { QUESTION_BANK, ROUND_BANK_CATEGORIES } from '../data/questionBank';
 import { api, formatFriendlyAiError, formatTime } from '../utils/api';
+import { getBoilerplateForLanguage, isBoilerplateCode } from '../utils/boilerplate';
 import { getTestSuiteLabel, hasRunnableTests, runJsTestsInSandbox } from '../utils/jsTestRunner';
 import { CodeEditor } from './CodeEditor';
 import { SolutionTab } from './SolutionTab';
@@ -173,8 +175,65 @@ export function InterviewRoom({
   const [statusMessage, setStatusMessage] = useState('');
   const [runningTests, setRunningTests] = useState(false);
   const [testResults, setTestResults] = useState(null);
+  const [langPromptState, setLangPromptState] = useState(null);
+  const [checkingApproach, setCheckingApproach] = useState(false);
+  const [approachFeedback, setApproachFeedback] = useState(null);
+  const [approachError, setApproachError] = useState('');
 
   const canRunJsTests = hasRunnableTests(question?.id) && language === 'javascript';
+
+  const handleLanguageChange = (nextLang) => {
+    if (nextLang === language) return;
+    setTestResults(null);
+    const nextBp = getBoilerplateForLanguage(question, nextLang);
+    if (isBoilerplateCode(question, code)) {
+      setLanguage(nextLang);
+      setCode(nextBp);
+      setLangPromptState(null);
+    } else {
+      const nextLabel = LANGUAGES.find((l) => l.id === nextLang)?.label || nextLang;
+      setLanguage(nextLang);
+      setLangPromptState({
+        targetLang: nextLang,
+        message: `Switched to ${nextLabel}. Replace your current code with ${nextLabel} starter boilerplate?`,
+      });
+    }
+  };
+
+  const handleApplyLangBoilerplate = () => {
+    const targetLang = langPromptState?.targetLang || language;
+    setCode(getBoilerplateForLanguage(question, targetLang));
+    setTestResults(null);
+    setLangPromptState(null);
+  };
+
+  const handleDismissLangPrompt = () => {
+    setLangPromptState(null);
+  };
+
+  const handleCheckApproach = async () => {
+    setCheckingApproach(true);
+    setApproachError('');
+    try {
+      const res = await api.checkApproach({
+        role,
+        yoe: session.yoe,
+        domain,
+        round,
+        question,
+        approach: writtenAnswer,
+        llmConfig,
+      });
+      setApproachFeedback(res);
+    } catch (err) {
+      console.warn('[check-approach] failed:', err?.message);
+      setApproachError(
+        formatFriendlyAiError(err, "Couldn't check your approach right now. Please try again.")
+      );
+    } finally {
+      setCheckingApproach(false);
+    }
+  };
 
   const handleRunTests = async () => {
     setRunningTests(true);
@@ -630,9 +689,31 @@ export function InterviewRoom({
             <div className="field-card">
               <div className="field-head">
                 <label htmlFor="written-answer-box">
-                  Written Explanation, Trade-offs &amp; Complexity Analysis
+                  Explain Your Approach, Trade-offs &amp; Complexity
                 </label>
-                <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11.5 }}>{wordCount} words</span>
+                <div className="field-head-actions">
+                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11.5 }}>{wordCount} {wordCount === 1 ? 'word' : 'words'}</span>
+                  <button
+                    id="check-approach-btn"
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={handleCheckApproach}
+                    disabled={checkingApproach || !writtenAnswer.trim()}
+                    title="Check if your planned approach, complexity, and edge cases are solid"
+                  >
+                    {checkingApproach ? (
+                      <>
+                        <span className="spinner" style={{ borderColor: 'rgba(0,0,0,0.2)', borderTopColor: 'var(--ink-primary)' }} />
+                        Checking...
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles size={12} color="var(--accent)" />
+                        Check Approach
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
               <textarea
                 id="written-answer-box"
@@ -648,6 +729,75 @@ export function InterviewRoom({
                     : 'Explain your approach, clarifying assumptions, edge cases, and worst-case time/space complexity...'
                 }
               />
+              {approachError && (
+                <div className="notice-banner" style={{ fontSize: 12.5 }}>
+                  <span>{approachError}</span>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setApproachError('')}>
+                    Dismiss
+                  </button>
+                </div>
+              )}
+              {approachFeedback && (
+                <div id="approach-feedback-card" className={`approach-feedback-card ${approachFeedback.verdict || 'partial'}`}>
+                  <div className="approach-feedback-head">
+                    <span className="approach-feedback-title">
+                      {approachFeedback.verdict === 'solid' ? (
+                        <CheckCircle2 size={14} />
+                      ) : approachFeedback.verdict === 'needs_work' ? (
+                        <AlertTriangle size={14} />
+                      ) : (
+                        <Lightbulb size={14} />
+                      )}
+                      {approachFeedback.label || 'Approach Feedback'}
+                    </span>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      {approachFeedback.engine && (
+                        <span className="tag" style={{ fontSize: 10.5 }}>{approachFeedback.engine}</span>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        style={{ padding: '2px 6px', fontSize: 11.5 }}
+                        onClick={() => setApproachFeedback(null)}
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  </div>
+                  {approachFeedback.summary && (
+                    <p className="approach-summary">{approachFeedback.summary}</p>
+                  )}
+                  {(approachFeedback.goodPoints?.length > 0 || approachFeedback.missingPoints?.length > 0) && (
+                    <div className="approach-cols">
+                      {approachFeedback.goodPoints?.length > 0 && (
+                        <div className="approach-col">
+                          <span className="approach-col-label">What&apos;s Good</span>
+                          <ul>
+                            {approachFeedback.goodPoints.map((pt, i) => (
+                              <li key={i}>{pt}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {approachFeedback.missingPoints?.length > 0 && (
+                        <div className="approach-col">
+                          <span className="approach-col-label">Missing / Check Next</span>
+                          <ul>
+                            {approachFeedback.missingPoints.map((pt, i) => (
+                              <li key={i}>{pt}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {approachFeedback.hint && (
+                    <div className="approach-hint">
+                      <strong>Hint:</strong> {approachFeedback.hint}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -658,8 +808,12 @@ export function InterviewRoom({
                 value={code}
                 onChange={setCode}
                 language={language}
-                onLanguageChange={setLanguage}
+                onLanguageChange={handleLanguageChange}
                 starterCodeMap={question?.starterCode}
+                question={question}
+                langPrompt={langPromptState?.message || ''}
+                onApplyLangBoilerplate={handleApplyLangBoilerplate}
+                onDismissLangPrompt={handleDismissLangPrompt}
                 label={isDesignRound ? 'API / Pseudocode' : 'Solution Code'}
               />
 
@@ -761,6 +915,8 @@ export function InterviewRoom({
               onLoadIntoEditor={(solCode, solLang) => {
                 setCode(solCode);
                 if (solLang) setLanguage(solLang);
+                setLangPromptState(null);
+                setTestResults(null);
                 setActiveTab(isCodePrimary ? 'both' : 'code');
                 requestAnimationFrame(() => {
                   document.getElementById('interview-code-editor')?.scrollIntoView({ behavior: 'smooth', block: 'center' });

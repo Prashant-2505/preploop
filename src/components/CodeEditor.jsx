@@ -1,8 +1,20 @@
 import { Check, Copy, RotateCcw, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { LANGUAGES } from '../data/catalog';
+import { getBoilerplateForLanguage } from '../utils/boilerplate';
 
-export function CodeEditor({ value, onChange, language, onLanguageChange, starterCodeMap, label = 'Solution Code' }) {
+export function CodeEditor({
+  value,
+  onChange,
+  language,
+  onLanguageChange,
+  starterCodeMap,
+  question,
+  langPrompt,
+  onApplyLangBoilerplate,
+  onDismissLangPrompt,
+  label = 'Solution Code',
+}) {
   const [copied, setCopied] = useState(false);
 
   const lineNumbers = useMemo(() => {
@@ -35,8 +47,11 @@ export function CodeEditor({ value, onChange, language, onLanguageChange, starte
   };
 
   const handleReset = () => {
-    const template = starterCodeMap?.[language] || starterCodeMap?.javascript || starterCodeMap?.python || '';
+    const template = question
+      ? getBoilerplateForLanguage(question, language)
+      : starterCodeMap?.[language] || starterCodeMap?.javascript || starterCodeMap?.python || '';
     if (template) onChange(template);
+    if (onDismissLangPrompt) onDismissLangPrompt();
   };
 
   return (
@@ -47,6 +62,7 @@ export function CodeEditor({ value, onChange, language, onLanguageChange, starte
             {label}
           </span>
           <select
+            id="code-lang-select"
             className="code-lang-select"
             value={language}
             onChange={(e) => onLanguageChange(e.target.value)}
@@ -60,8 +76,8 @@ export function CodeEditor({ value, onChange, language, onLanguageChange, starte
           </select>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
-          {starterCodeMap && Object.keys(starterCodeMap).length > 0 && (
-            <button type="button" className="code-action-btn" onClick={handleReset} title="Insert starter template">
+          {(question || (starterCodeMap && Object.keys(starterCodeMap).length > 0)) && (
+            <button type="button" className="code-action-btn" onClick={handleReset} title="Load starter template for selected language">
               <RotateCcw size={12} />
               Starter
             </button>
@@ -76,6 +92,19 @@ export function CodeEditor({ value, onChange, language, onLanguageChange, starte
           </button>
         </div>
       </div>
+      {langPrompt && (
+        <div className="code-lang-banner">
+          <span>{langPrompt}</span>
+          <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+            <button type="button" className="code-action-btn highlight" onClick={onApplyLangBoilerplate}>
+              Load Boilerplate
+            </button>
+            <button type="button" className="code-action-btn" onClick={onDismissLangPrompt}>
+              Keep Mine
+            </button>
+          </div>
+        </div>
+      )}
       <div className="code-editor-body">
         <div className="code-gutter" aria-hidden="true">
           {lineNumbers}

@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { callLLMJson, DEFAULT_MODELS, getEnvProviders, resolveLLMConfig } from './llm.js';
-import { fallbackEvaluateFinal, fallbackEvaluateRound, fallbackFollowUp } from './evaluatorFallback.js';
+import { fallbackCheckApproach, fallbackEvaluateFinal, fallbackEvaluateRound, fallbackFollowUp } from './evaluatorFallback.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -338,6 +338,54 @@ ${priorThread || '(none yet)'}`;
   }
 });
 
+// Check candidate's written approach BEFORE coding/submitting (works with Live AI or zero-key rubric fallback)
+app.post('/api/interview/check-approach', async (req, res) => {
+  const { role, yoe, domain, round, question, approach = '', llmConfig } = req.body || {};
+  const config = resolveLLMConfig(llmConfig);
+
+  if (config.provider === 'demo') {
+    return res.json(fallbackCheckApproach({ question, roundType: round?.type, approach }));
+  }
+
+  try {
+    const systemPrompt = `You are a sharp, encouraging senior software engineering interviewer reviewing a candidate's PLANNED APPROACH before they write code.
+Be honest and specific: point out wrong complexity, missing invariants, or unhandled edge cases WITHOUT spoiling the complete solution code.
+Return STRICT JSON:
+{
+  "verdict": "solid | partial | needs_work",
+  "label": "Solid Approach | Getting Close | Needs More Detail",
+  "summary": "1-2 concise sentences evaluating whether their approach is sound",
+  "goodPoints": ["specific strength 1", "strength 2"],
+  "missingPoints": ["specific gap/risk 1", "gap 2"],
+  "hint": "1 concise non-spoiling nudge to improve the approach"
+}`;
+
+    const userPrompt = `Role: ${role?.label || 'SDE'} (${yoe || 2} YoE) | Domain: ${domain?.label || 'Engineering'}
+Round: ${round?.label || round?.type || 'Coding'}
+Problem: ${question?.title}
+${question?.prompt}
+Constraints: ${(question?.constraints || []).join('; ')}
+
+Candidate Planned Approach:
+${approach || '(empty)'}`;
+
+    const out = await callLLMJson({ config, systemPrompt, userPrompt, temperature: 0.25, maxTokens: 700 });
+    res.json({
+      verdict: ['solid', 'partial', 'needs_work'].includes(out.verdict) ? out.verdict : 'partial',
+      label: out.label || 'Approach Reviewed',
+      summary: out.summary || '',
+      goodPoints: Array.isArray(out.goodPoints) ? out.goodPoints.slice(0, 3) : [],
+      missingPoints: Array.isArray(out.missingPoints) ? out.missingPoints.slice(0, 3) : [],
+      hint: out.hint || '',
+      engine: `${config.provider}:${config.model}`,
+    });
+  } catch (err) {
+    console.error(`[check-approach] ${config.provider}:${config.model} failed:`, err.message);
+    const fb = fallbackCheckApproach({ question, roundType: round?.type, approach });
+    res.json({ ...fb, notice: 'Live AI was unavailable — checked using the built-in rubric engine.' });
+  }
+});
+
 // Evaluate a completed round with Live AI judging (or transparent rubric fallback)
 app.post('/api/interview/evaluate-round', async (req, res) => {
   const {
@@ -447,6 +495,7 @@ ${thread || '(none)'}`;
       code,
       followUpHistory,
       hintsUsed,
+      testResults,
     });
     res.json({ ...fb, notice: 'Live AI grading was temporarily unavailable — scored with the built-in rubric engine instead.' });
   }

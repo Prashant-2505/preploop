@@ -7,6 +7,7 @@ import {
   ChevronUp,
   Code2,
   KeyRound,
+  RotateCcw,
   Sparkles,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -50,6 +51,7 @@ export function RoundEvaluation({
   totalRounds,
   isLastRound,
   onNext,
+  onEditAndRerun,
   generatingFinal,
   onOpenSettings,
 }) {
@@ -198,7 +200,19 @@ export function RoundEvaluation({
       )}
 
       {/* Next Action */}
-      <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 8 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, paddingTop: 8 }}>
+        {onEditAndRerun ? (
+          <button
+            id="edit-rerun-round-btn"
+            type="button"
+            className="btn btn-secondary btn-lg"
+            onClick={onEditAndRerun}
+            disabled={generatingFinal}
+          >
+            <RotateCcw size={16} />
+            Edit Code &amp; Rerun Tests
+          </button>
+        ) : <span />}
         <button
           id="proceed-next-round-btn"
           type="button"

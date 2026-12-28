@@ -2679,3 +2679,148 @@ a.source-chip:hover {
   color: var(--ink-primary);
 }
 
+/* Language switch boilerplate prompt banner */
+.code-lang-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  background: rgba(15, 118, 110, 0.22);
+  border-bottom: 1px solid rgba(45, 212, 191, 0.28);
+  color: #e2f5f2;
+  font-size: 12px;
+}
+
+.code-action-btn.highlight {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.code-action-btn.highlight:hover {
+  background: #0d9488;
+  border-color: #0d9488;
+  color: #ffffff;
+}
+
+/* Approach checker header actions & feedback card */
+.field-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.approach-feedback-card {
+  margin-top: 4px;
+  padding: 13px 15px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-canvas);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.approach-feedback-card.solid {
+  background: var(--verdict-hire-bg);
+  border-color: var(--verdict-hire-border);
+}
+
+.approach-feedback-card.partial {
+  background: var(--verdict-lean-bg);
+  border-color: var(--verdict-lean-border);
+}
+
+.approach-feedback-card.needs_work {
+  background: var(--verdict-no-bg);
+  border-color: var(--verdict-no-border);
+}
+
+.approach-feedback-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.approach-feedback-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.approach-feedback-card.solid .approach-feedback-title {
+  color: var(--verdict-hire);
+}
+
+.approach-feedback-card.partial .approach-feedback-title {
+  color: #92400e;
+}
+
+.approach-feedback-card.needs_work .approach-feedback-title {
+  color: var(--verdict-no);
+}
+
+.approach-summary {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-primary);
+}
+
+.approach-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.approach-col {
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: var(--radius-sm);
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.approach-col-label {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-secondary);
+}
+
+.approach-col ul {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-primary);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.approach-hint {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-secondary);
+  padding-top: 6px;
+  border-top: 1px dashed rgba(0, 0, 0, 0.12);
+}
+
+@media (max-width: 720px) {
+  .approach-cols {
+    grid-template-columns: 1fr;
+  }
+}

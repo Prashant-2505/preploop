@@ -398,7 +398,7 @@ export default function App() {
     const nextRounds = activeSession.rounds.map((r, i) =>
       i === idx ? { ...r, draft, followUpHistory, evaluation } : r
     );
-    const updated = { ...activeSession, rounds: nextRounds };
+    const updated = { ...activeSession, rounds: nextRounds, finalReport: null };
     await persistSession(updated);
     setRoundIndex(idx);
     setView('round-eval');
@@ -809,6 +809,7 @@ export default function App() {
           totalRounds={activeSession.rounds.length}
           isLastRound={roundIndex >= activeSession.rounds.length - 1}
           onNext={handleNextAfterEval}
+          onEditAndRerun={() => setView('interview')}
           generatingFinal={generatingFinal}
           onOpenSettings={() => setSettingsOpen(true)}
         />

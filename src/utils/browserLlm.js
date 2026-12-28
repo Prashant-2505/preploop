@@ -558,6 +558,48 @@ ${priorThread || '(none yet)'}`;
   };
 }
 
+export async function browserCheckApproach({ role, yoe, domain, round, question, approach = '', llmConfig }) {
+  const systemPrompt = `You are a sharp, encouraging senior software engineering interviewer reviewing a candidate's PLANNED APPROACH before they write code.
+Be honest and specific: point out wrong complexity, missing invariants, or unhandled edge cases WITHOUT spoiling the complete solution code.
+Return STRICT JSON:
+{
+  "verdict": "solid | partial | needs_work",
+  "label": "Solid Approach | Getting Close | Needs More Detail",
+  "summary": "1-2 concise sentences evaluating whether their approach is sound",
+  "goodPoints": ["specific strength 1", "strength 2"],
+  "missingPoints": ["specific gap/risk 1", "gap 2"],
+  "hint": "1 concise non-spoiling nudge to improve the approach"
+}`;
+
+  const userPrompt = `Role: ${role?.label || 'SDE'} (${yoe || 2} YoE) | Domain: ${domain?.label || 'Engineering'}
+Round: ${round?.label || round?.type || 'Coding'}
+Problem: ${question?.title}
+${question?.prompt}
+Constraints: ${(question?.constraints || []).join('; ')}
+
+Candidate Planned Approach:
+${approach || '(empty)'}`;
+
+  const { data, provider, model } = await callBrowserLLMJson({
+    llmConfig,
+    systemPrompt,
+    userPrompt,
+    temperature: 0.25,
+    maxTokens: 700,
+    returnMeta: true,
+  });
+
+  return {
+    verdict: ['solid', 'partial', 'needs_work'].includes(data.verdict) ? data.verdict : 'partial',
+    label: data.label || 'Approach Reviewed',
+    summary: data.summary || '',
+    goodPoints: Array.isArray(data.goodPoints) ? data.goodPoints.slice(0, 3) : [],
+    missingPoints: Array.isArray(data.missingPoints) ? data.missingPoints.slice(0, 3) : [],
+    hint: data.hint || '',
+    engine: `${provider}:${model}`,
+  };
+}
+
 export async function browserEvaluateRound({
   role,
   yoe,

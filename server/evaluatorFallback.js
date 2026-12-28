@@ -53,6 +53,75 @@ export function fallbackFollowUp({ question, writtenAnswer, code, followUpHistor
   };
 }
 
+export function fallbackCheckApproach({ question, roundType, approach = '' }) {
+  const text = (approach || '').trim();
+  const lower = text.toLowerCase();
+  const words = text ? text.split(/\s+/).filter(Boolean).length : 0;
+
+  if (words < 8) {
+    return {
+      verdict: 'needs_work',
+      label: 'Needs More Detail',
+      summary: 'Write at least 2–3 sentences describing your core data structure/algorithm or architecture before checking.',
+      goodPoints: [],
+      missingPoints: [
+        'Explain the core idea or data structure you plan to use.',
+        'Mention time/space complexity (or scale/latency targets for design rounds).',
+      ],
+      hint: question?.hints?.[0] || 'Start by clarifying inputs, constraints, and the simplest working approach.',
+      engine: 'rubric-fallback',
+    };
+  }
+
+  const expected = question?.expectedKeywords || [];
+  const matched = expected.filter((kw) => lower.includes(kw.toLowerCase()));
+  const missed = expected.filter((kw) => !lower.includes(kw.toLowerCase()));
+  const ratio = expected.length ? matched.length / expected.length : 0.4;
+
+  const isCodeRound = ['dsa', 'practical_coding', 'lld'].includes(roundType || question?.type);
+  const hasComplexity = /o\s*\(\s*(1|n|log|v|e|k|m)/i.test(lower);
+  const hasEdgeCases = /(edge|empty|null|overflow|duplicate|invalid|timeout|retry|zero|concurrent|race|cycle|rollback|negative|expired)/i.test(lower);
+  const hasTradeoffs = /(trade-?off|vs\.?|versus|instead|alternative|because|latency|throughput|consistency|availability|memory)/i.test(lower);
+
+  const goodPoints = [];
+  if (matched.length > 0) goodPoints.push(`Covers key concepts: ${matched.slice(0, 4).join(', ')}.`);
+  if (isCodeRound && hasComplexity) goodPoints.push('Explicitly includes time/space complexity analysis.');
+  if (!isCodeRound && hasTradeoffs) goodPoints.push('Calls out trade-offs or design rationale clearly.');
+  if (hasEdgeCases) goodPoints.push('Mentions edge cases, failure modes, or boundary checks.');
+  if (words >= 35 && goodPoints.length === 0) goodPoints.push('Clear initial structure — now sharpen with specific technical terms.');
+
+  const missingPoints = [];
+  if (missed.length > 0) missingPoints.push(`Consider addressing: ${missed.slice(0, 4).join(', ')}.`);
+  if (isCodeRound && !hasComplexity) missingPoints.push('Add worst-case time & space complexity (e.g., O(N), O(1)).');
+  if (!hasEdgeCases) missingPoints.push('Mention 1–2 edge cases (empty input, duplicates, limits, or failures).');
+  if (!isCodeRound && !hasTradeoffs) missingPoints.push('Explain key trade-offs (e.g., latency vs consistency, push vs pull).');
+
+  let verdict = 'needs_work';
+  let label = 'Needs More Detail';
+  let summary = 'Your approach is heading in a reasonable direction, but needs sharper technical invariants before coding.';
+  if (ratio >= 0.42 && (hasComplexity || hasTradeoffs) && words >= 22) {
+    verdict = 'solid';
+    label = 'Solid Approach';
+    summary = 'Your approach covers the right core ideas and is strong enough to start implementing cleanly.';
+  } else if (ratio >= 0.2 || matched.length >= 2 || words >= 25) {
+    verdict = 'partial';
+    label = 'Getting Close';
+    summary = 'Good start — tighten the missing details below before moving into code so you hit full hiring-bar signal.';
+  }
+
+  return {
+    verdict,
+    label,
+    summary,
+    goodPoints: goodPoints.slice(0, 3),
+    missingPoints: missingPoints.slice(0, 3),
+    hint: verdict === 'solid'
+      ? 'Double-check your trickiest boundary case before writing the final lines.'
+      : question?.hints?.[0] || 'State the core invariant and verify it on a small edge-case input.',
+    engine: 'rubric-fallback',
+  };
+}
+
 export function fallbackEvaluateRound({
   question,
   roundType,

@@ -203,7 +203,10 @@ export function SolutionTab({
                       key={lang}
                       type="button"
                       className={`sol-lang-btn ${displayLang === lang ? 'active' : ''}`}
-                      onClick={() => setSelectedLang(lang)}
+                      onClick={() => {
+                        setSelectedLang(lang);
+                        setAiLang(lang);
+                      }}
                     >
                       {LANGUAGES.find((l) => l.id === lang)?.label || lang}
                     </button>
@@ -246,7 +249,13 @@ export function SolutionTab({
             className="form-select"
             style={{ width: 'auto', padding: '5px 10px', fontSize: 12.5 }}
             value={aiLang}
-            onChange={(e) => setAiLang(e.target.value)}
+            onChange={(e) => {
+              const next = e.target.value;
+              setAiLang(next);
+              if (availableLangs.includes(next)) {
+                setSelectedLang(next);
+              }
+            }}
             aria-label="Target language for AI solution"
           >
             {LANGUAGES.map((l) => (

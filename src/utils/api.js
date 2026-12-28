@@ -1,4 +1,5 @@
 import {
+  browserCheckApproach,
   browserEvaluateFinal,
   browserEvaluateRound,
   browserFollowUp,
@@ -7,7 +8,12 @@ import {
   browserGenerateSolution,
   browserTestLlm,
 } from './browserLlm';
-import { localEvaluateFinal, localEvaluateRound, localFollowUp } from './fallbackEvaluator';
+import {
+  localCheckApproach,
+  localEvaluateFinal,
+  localEvaluateRound,
+  localFollowUp,
+} from './fallbackEvaluator';
 
 const LLM_CONFIG_KEY = 'preploop_llm_config_v1';
 const LOCAL_SESSIONS_KEY = 'preploop_sessions_backup_v1';
@@ -131,6 +137,15 @@ export const api = {
       payload,
       browserFn: browserFollowUp,
       fallbackFn: localFollowUp,
+    });
+  },
+  async checkApproach(payload) {
+    if (payload.llmConfig?.provider === 'demo') return localCheckApproach(payload);
+    return callWithStaticBrowserFallback({
+      url: '/api/interview/check-approach',
+      payload,
+      browserFn: browserCheckApproach,
+      fallbackFn: localCheckApproach,
     });
   },
   async evaluateRound(payload) {
