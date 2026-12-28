@@ -6,6 +6,7 @@ import {
   browserGenerateLoop,
   browserGenerateQuestion,
   browserGenerateSolution,
+  browserImproveResume,
   browserReviewResume,
   browserTestLlm,
 } from './browserLlm';
@@ -15,7 +16,7 @@ import {
   localEvaluateRound,
   localFollowUp,
 } from './fallbackEvaluator';
-import { localReviewResume } from './resumeFallback';
+import { localImproveResume, localReviewResume } from './resumeFallback';
 
 const LLM_CONFIG_KEY = 'preploop_llm_config_v1';
 const LOCAL_SESSIONS_KEY = 'preploop_sessions_backup_v1';
@@ -175,6 +176,15 @@ export const api = {
       payload,
       browserFn: browserReviewResume,
       fallbackFn: localReviewResume,
+    });
+  },
+  async improveResume(payload) {
+    if (payload.llmConfig?.provider === 'demo') return localImproveResume(payload);
+    return callWithStaticBrowserFallback({
+      url: '/api/resume/improve',
+      payload,
+      browserFn: browserImproveResume,
+      fallbackFn: localImproveResume,
     });
   },
   async listSessions() {

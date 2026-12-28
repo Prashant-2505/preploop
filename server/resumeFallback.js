@@ -371,3 +371,328 @@ export function fallbackReviewResume({
     notice: 'Reviewed locally with the built-in senior-dev rubric (no API key required). Connect a Gemini, OpenAI, or Anthropic key in AI Settings for a deep line-by-line AI critique with custom rewrites of your actual bullets.',
   };
 }
+
+const VERB_UPGRADES = [
+  [/\bworked on\b/gi, 'Engineered'],
+  [/\bresponsible for\b/gi, 'Owned and delivered'],
+  [/\bhelped with\b/gi, 'Collaborated to build'],
+  [/\bassisted in\b/gi, 'Contributed to implementing'],
+  [/\binvolved in\b/gi, 'Implemented'],
+  [/\btasked with\b/gi, 'Delivered'],
+  [/\bduties included\b/gi, 'Executed'],
+  [/\bfamiliar with\b/gi, 'Applied'],
+];
+
+const FLUFF_RE = /\b(team player|hardworking|self-motivated|detail-oriented|passionate about technology|go-getter|synergy|results-driven)\b[,.]?\s*/gi;
+const METRIC_RE = /(\b\d+(?:\.\d+)?\s*%|\b\d+(?:\.\d+)?\s*[x×]\b|\b\d+(?:,\d{3})+\+?|\b\d+\s*(?:ms|sec|s|k|m|b|qps|rps|req\/s|users|requests|services|apis|hrs?|hours?|days?|gb|tb|mb|tests)\b|\$\s*\d[\d,.]*[kmb]?|₹\s*\d[\d,.]*)/i;
+
+function improveBulletLine(raw = '', roleId = 'sde1') {
+  let text = String(raw || '').replace(/^[-•*▪▸]\s*/, '').trim();
+  if (!text) return { text: '', upgradedVerb: false, addedPlaceholder: false };
+
+  let upgradedVerb = false;
+  for (const [pattern, replacement] of VERB_UPGRADES) {
+    if (pattern.test(text)) {
+      text = text.replace(pattern, replacement);
+      upgradedVerb = true;
+    }
+  }
+  text = text.replace(FLUFF_RE, '').replace(/\s{2,}/g, ' ').trim();
+  if (!text) return { text: '', upgradedVerb, addedPlaceholder: false };
+  text = text[0].toUpperCase() + text.slice(1);
+  if (!/[.!?]$/.test(text)) text += '.';
+
+  let addedPlaceholder = false;
+  if (text.split(/\s+/).length >= 5 && !METRIC_RE.test(text)) {
+    const cue =
+      roleId === 'intern' || roleId === 'entry'
+        ? '[add real metric: e.g., X users, Y% faster, or Z tests]'
+        : roleId === 'sde3' || roleId === 'staff'
+        ? '[add impact: e.g., p95 -X%, $Y saved, or Z QPS]'
+        : '[add metric: e.g., -X% latency, Y req/s, or Z% faster]';
+    text = `${text.slice(0, -1)} — ${cue}.`;
+    addedPlaceholder = true;
+  }
+
+  return { text, upgradedVerb, addedPlaceholder };
+}
+
+function parseResumeSections(rawText = '') {
+  const lines = String(rawText || '').replace(/\r\n/g, '\n').split('\n').map((l) => l.trim());
+  const sections = { header: [], summary: [], experience: [], projects: [], skills: [], education: [], other: [] };
+  let current = 'header';
+
+  const detectSection = (line) => {
+    const clean = line.replace(/[:\-_]+$/, '').trim();
+    if (clean.length > 36) return null;
+    if (/^(summary|profile|objective|about)$/i.test(clean)) return 'summary';
+    if (/^(experience|work experience|employment|work history|internships?)$/i.test(clean)) return 'experience';
+    if (/^(projects?|personal projects?|academic projects?|key projects?|open[- ]source)$/i.test(clean)) return 'projects';
+    if (/^(skills?|technical skills?|technologies|tech stack|tools & technologies)$/i.test(clean)) return 'skills';
+    if (/^(education|academics?)$/i.test(clean)) return 'education';
+    if (/^(certifications?|achievements?|awards?|publications?|honors?)$/i.test(clean)) return 'other';
+    return null;
+  };
+
+  for (const line of lines) {
+    if (!line) continue;
+    const hit = detectSection(line);
+    if (hit) {
+      current = hit;
+      continue;
+    }
+    sections[current].push(line);
+  }
+  return sections;
+}
+
+function buildRoleSummary({ role, yoe, domain, matchedSkills, companyName, companyTrack }) {
+  const exp = ROLE_EXPECTATIONS[role?.id || 'sde1'] || ROLE_EXPECTATIONS.sde1;
+  const topStack = matchedSkills.slice(0, 5).join(', ');
+  const target = companyName?.trim() || companyTrack?.shortLabel || 'high-bar engineering teams';
+  const focus =
+    role?.id === 'intern' || role?.id === 'entry'
+      ? `hands-on projects, strong CS fundamentals, and reliable shipped code`
+      : role?.id === 'sde2'
+      ? `scalable production systems, measurable performance wins, and end-to-end ownership`
+      : role?.id === 'sde3' || role?.id === 'staff'
+      ? `distributed architecture, technical leadership, reliability, and high-leverage engineering outcomes`
+      : `production APIs/features, clean testing practices, and measurable delivery`;
+  return `${exp.label} (${yoe === 0 ? 'Student / New Grad' : `${yoe}+ yrs`}) focused on ${domain?.label || 'Software Engineering'} — bringing ${focus}${topStack ? ` with ${topStack}` : ''}. Tailored for ${target}.`;
+}
+
+function groupLinesIntoEntries(lines = [], roleId = 'sde1') {
+  const entries = [];
+  let current = null;
+  let upgradedCount = 0;
+  let placeholderCount = 0;
+
+  for (const line of lines) {
+    const isBullet = /^[-•*▪▸]\s+/.test(line);
+    if (!isBullet && (!current || current.bullets.length > 0 || line.includes('|') || line.includes('—') || line.length < 78)) {
+      if (current && (current.bullets.length > 0 || !line.startsWith('('))) {
+        entries.push(current);
+        current = null;
+      }
+      if (!current) {
+        current = { heading: line, bullets: [] };
+        continue;
+      }
+    }
+    if (!current) current = { heading: 'Engineering Impact', bullets: [] };
+    const up = improveBulletLine(line, roleId);
+    if (up.text) {
+      current.bullets.push(up.text);
+      if (up.upgradedVerb) upgradedCount += 1;
+      if (up.addedPlaceholder) placeholderCount += 1;
+    }
+  }
+  if (current) entries.push(current);
+  return { entries, upgradedCount, placeholderCount };
+}
+
+export function fallbackImproveResume({
+  resumeText = '',
+  fileName = '',
+  pageCount = null,
+  role,
+  yoe = 0,
+  domain,
+  companyTrack,
+  companyName = '',
+}) {
+  const beforeReview = fallbackReviewResume({ resumeText, fileName, pageCount, role, yoe, domain, companyTrack, companyName });
+  const sections = parseResumeSections(resumeText);
+  const roleId = role?.id || 'sde1';
+  const rawLower = String(resumeText || '').toLowerCase();
+
+  // Header extraction
+  const emailMatch = resumeText.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+  const phoneMatch = resumeText.match(/(?:\+?\d{1,3}[\s.-]?)?\(?\d{3,5}\)?[\s.-]?\d{3}[\s.-]?\d{4}/);
+  const githubMatch = resumeText.match(/(?:https?:\/\/)?(?:www\.)?github\.com\/[A-Za-z0-9_.-]+/i);
+  const linkedinMatch = resumeText.match(/(?:https?:\/\/)?(?:www\.)?linkedin\.com\/in\/[A-Za-z0-9_.-]+/i);
+  const portfolioMatch = resumeText.match(/https?:\/\/(?!(?:www\.)?(?:github|linkedin)\.com)[A-Za-z0-9.-]+\.[A-Za-z]{2,}[^\s|)]*/i);
+
+  const firstHeaderLine = sections.header[0] || '';
+  const guessedName = firstHeaderLine.split('|')[0].replace(/[<>,]+$/g, '').trim();
+  const cleanName = guessedName && guessedName.length <= 44 && !guessedName.includes('@') ? guessedName : '[Your Full Name]';
+
+  const contactBits = [
+    emailMatch?.[0] || '[email@domain.com]',
+    phoneMatch?.[0] || '',
+  ].filter(Boolean);
+
+  const links = [];
+  const placeholdersToFill = [];
+  if (githubMatch) links.push(githubMatch[0]);
+  else {
+    links.push('[github.com/yourusername]');
+    placeholdersToFill.push('Add your GitHub URL in the header so senior reviewers can verify code.');
+  }
+  if (linkedinMatch) links.push(linkedinMatch[0]);
+  else {
+    links.push('[linkedin.com/in/yourprofile]');
+    placeholdersToFill.push('Add your LinkedIn profile URL in the header.');
+  }
+  if (portfolioMatch) links.push(portfolioMatch[0]);
+  else {
+    links.push('[live-portfolio-or-demo-url]');
+    placeholdersToFill.push('Add at least one live deployed project/portfolio link.');
+  }
+
+  // Experience & Projects restructuring
+  const expParsed = groupLinesIntoEntries(sections.experience, roleId);
+  const projParsed = groupLinesIntoEntries(sections.projects, roleId);
+
+  const experience = expParsed.entries.map((entry) => {
+    const parts = entry.heading.split('|').map((p) => p.trim());
+    const roleAndComp = parts[0].split(/[-—–@]/).map((p) => p.trim());
+    return {
+      role: roleAndComp[0] || 'Software Engineer',
+      company: roleAndComp[1] || '',
+      dates: parts.find((p) => /\b20\d{2}\b|\bpresent\b|\bcurrent\b/i.test(p)) || '',
+      location: parts.length > 2 ? parts[parts.length - 1] : '',
+      bullets: entry.bullets,
+    };
+  });
+
+  const projects = projParsed.entries.map((entry) => {
+    const paren = entry.heading.match(/\(([^)]+)\)/);
+    const nameClean = entry.heading.replace(/\([^)]+\)/, '').split(/[—–|]/)[0].replace(/^[-•*]\s*/, '').trim();
+    const linkInLine = entry.heading.match(/(?:https?:\/\/|github\.com\/)[^\s|)]+/i);
+    return {
+      name: nameClean || 'Technical Project',
+      techStack: paren ? paren[1].trim() : '',
+      link: linkInLine ? linkInLine[0] : '',
+      bullets: entry.bullets,
+    };
+  });
+
+  // If user pasted unstructured text with no section headings, turn lines into a crisp Experience/Projects block
+  let fallbackBulletsCount = 0;
+  if (experience.length === 0 && projects.length === 0 && sections.header.length > 1) {
+    const bodyLines = sections.header.slice(1).filter((l) => l.length > 18);
+    const parsedBody = groupLinesIntoEntries(bodyLines, roleId);
+    parsedBody.entries.forEach((entry) => {
+      projects.push({
+        name: 'Key Engineering Work',
+        techStack: beforeReview.matchedKeywords.slice(0, 4).join(', '),
+        link: '',
+        bullets: entry.bullets,
+      });
+    });
+    fallbackBulletsCount = parsedBody.placeholderCount;
+  }
+
+  // Skills grouping
+  const rawSkillsText = sections.skills.join(', ').replace(/^skills?:?\s*/i, '').trim();
+  const detectedSkills = beforeReview.matchedKeywords || [];
+  const skills = [];
+  if (rawSkillsText) {
+    skills.push({ category: 'Core Stack', items: rawSkillsText.split(/[,;|•]+/).map((s) => s.trim()).filter(Boolean).slice(0, 22) });
+  } else if (detectedSkills.length) {
+    skills.push({ category: 'Detected Skills', items: detectedSkills });
+  }
+  const missingHighlight = (beforeReview.missingKeywords || []).slice(0, 6);
+
+  // Education
+  const education = sections.education.length
+    ? [{
+        school: sections.education[0].split('|')[0].trim(),
+        degree: '',
+        dates: (sections.education.join(' ').match(/\b20\d{2}(?:\s*[-–]\s*(?:20\d{2}|present))?\b/i) || [''])[0],
+        details: sections.education.slice(1).join(' | ').trim() || sections.education[0].split('|').slice(1).join(' | ').trim(),
+      }]
+    : [{
+        school: '[University / Institute Name]',
+        degree: '[Degree, e.g., B.Tech Computer Science]',
+        dates: '[Grad Year]',
+        details: '[GPA / Relevant Coursework: DSA, OS, DBMS, Networks]',
+      }];
+
+  if (!sections.education.length) {
+    placeholdersToFill.push('Fill in your real Education details (degree, school, graduation year).');
+  }
+
+  const totalUpgraded = expParsed.upgradedCount + projParsed.upgradedCount;
+  const totalPlaceholders = expParsed.placeholderCount + projParsed.placeholderCount + fallbackBulletsCount;
+  if (totalPlaceholders > 0) {
+    placeholdersToFill.unshift(`Replace the ${totalPlaceholders} [bracketed metric] prompt${totalPlaceholders === 1 ? '' : 's'} with your real numbers (never fabricate metrics).`);
+  }
+  if (missingHighlight.length) {
+    placeholdersToFill.push(`Only add these ${domain?.shortLabel || 'domain'} keywords if you truly used them: ${missingHighlight.join(', ')}.`);
+  }
+
+  const structured = {
+    header: {
+      name: cleanName,
+      contactLine: contactBits.join(' | '),
+      links,
+    },
+    summary: buildRoleSummary({ role, yoe, domain, matchedSkills: detectedSkills, companyName, companyTrack }),
+    skills,
+    experience,
+    projects,
+    education,
+  };
+
+  // Re-build plain text representation for score estimate & editing
+  const textParts = [
+    structured.header.name,
+    [structured.header.contactLine, ...structured.header.links].filter(Boolean).join(' | '),
+    '',
+    'SUMMARY',
+    structured.summary,
+    '',
+    ...(structured.skills.length
+      ? ['SKILLS', ...structured.skills.map((g) => `${g.category}: ${g.items.join(', ')}`), '']
+      : []),
+    ...(structured.experience.length
+      ? ['EXPERIENCE', ...structured.experience.flatMap((e) => [`${e.role}${e.company ? ` — ${e.company}` : ''}${e.dates ? ` | ${e.dates}` : ''}`, ...e.bullets.map((b) => `- ${b}`), ''])]
+      : []),
+    ...(structured.projects.length
+      ? ['PROJECTS', ...structured.projects.flatMap((p) => [`${p.name}${p.techStack ? ` (${p.techStack})` : ''}`, ...p.bullets.map((b) => `- ${b}`), ''])]
+      : []),
+    'EDUCATION',
+    ...structured.education.map((ed) => [ed.school, ed.degree, ed.dates, ed.details].filter(Boolean).join(' | ')),
+  ];
+  const improvedText = textParts.join('\n').trim();
+  const afterReview = fallbackReviewResume({
+    resumeText: improvedText,
+    fileName,
+    pageCount: 1,
+    role,
+    yoe,
+    domain,
+    companyTrack,
+    companyName,
+  });
+
+  const changesApplied = [
+    'Reformatted into a clean single-column, ATS-parseable engineering layout (Summary → Skills → Experience → Projects → Education).',
+    `Added a crisp 2-line summary calibrated specifically for ${role?.label || 'SWE'} (${yoe} YoE) · ${domain?.shortLabel || 'Engineering'}.`,
+    totalUpgraded > 0
+      ? `Upgraded ${totalUpgraded} weak passive phrase${totalUpgraded === 1 ? '' : 's'} (e.g., "worked on" / "responsible for") to strong ownership verbs.`
+      : 'Tightened bullet phrasing and stripped fluff buzzwords for faster 30-second senior-dev scanning.',
+    totalPlaceholders > 0
+      ? `Inserted ${totalPlaceholders} [metric] prompt${totalPlaceholders === 1 ? '' : 's'} on unquantified bullets so you can plug in real impact stats.`
+      : 'Preserved all your existing real metrics and technical stack details.',
+    'Ensured standard header link slots (GitHub, LinkedIn, Live Demo) so reviewers can verify your work immediately.',
+  ];
+  if (rawLower.includes('team player') || rawLower.includes('hardworking')) {
+    changesApplied.push('Removed generic soft-skill clichés in favor of concrete technical signal.');
+  }
+
+  return {
+    structured,
+    plainText: improvedText,
+    changesApplied,
+    placeholdersToFill,
+    beforeScore: beforeReview.scoreOutOf100,
+    afterScore: Math.max(beforeReview.scoreOutOf100, afterReview.scoreOutOf100),
+    targetScoreNote: 'Replace any [bracketed] prompts with your true metrics, links, and project outcomes, then click Re-rate to reach 95–100/100.',
+    engine: 'rubric-fallback',
+    notice: 'Optimized locally with the built-in ATS & senior-dev rewriter (no API key required). Connect a Gemini, OpenAI, or Anthropic key in AI Settings for deep custom AI rewriting of every bullet.',
+  };
+}
+

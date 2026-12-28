@@ -1,18 +1,36 @@
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Copy,
+  Download,
+  Edit3,
+  Eye,
   FileText,
   KeyRound,
   RotateCcw,
   Sparkles,
   Trash2,
   Upload,
+  Wand2,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { api, barTone, formatFriendlyAiError, verdictTone } from '../utils/api';
 import { extractResumeText } from '../utils/resumeParser';
+import { buildResumePdfFilename, downloadResumePdf, structuredResumeToText } from '../utils/resumePdf';
+
+function renderWithPlaceholders(text = '') {
+  const parts = String(text || '').split(/(\[[^\]]+\])/g);
+  return parts.map((part, idx) =>
+    part.startsWith('[') && part.endsWith(']') ? (
+      <span key={idx} className="ats-placeholder-inline">{part}</span>
+    ) : (
+      <span key={idx}>{part}</span>
+    )
+  );
+}
 
 function ResumeScoreRing({ score = 0 }) {
   const clamped = Math.max(0, Math.min(10, Number(score) || 0));
@@ -69,6 +87,14 @@ export function ResumeReviewCard({
   const [review, setReview] = useState(null);
   const [reviewedProfileKey, setReviewedProfileKey] = useState('');
 
+  const [improving, setImproving] = useState(false);
+  const [improved, setImproved] = useState(null);
+  const [improvedDraftText, setImprovedDraftText] = useState('');
+  const [improvedEditMode, setImprovedEditMode] = useState(false);
+  const [improvedDirty, setImprovedDirty] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [copiedImproved, setCopiedImproved] = useState(false);
+
   const currentTargetLabel = `${role.label} · ${domain.label} (${yoe} YoE)${companyName?.trim() ? ` · ${companyName.trim()}` : ` · ${companyTrack.shortLabel}`}`;
   const currentProfileKey = `${role.id}|${yoe}|${domain.id}|${companyTrack.id}|${(companyName || '').trim().toLowerCase()}`;
   const profileChanged = Boolean(review && reviewedProfileKey && reviewedProfileKey !== currentProfileKey);
@@ -83,6 +109,9 @@ export function ResumeReviewCard({
       setFileMeta({ fileName: parsed.fileName, pages: parsed.pages, fileType: parsed.fileType });
       setReview(null);
       setReviewedProfileKey('');
+      setImproved(null);
+      setImprovedDraftText('');
+      setImprovedDirty(false);
       setExpanded(true);
     } catch (err) {
       setError(err?.message || 'Could not read that resume file. Try pasting your resume text instead.');
@@ -100,8 +129,9 @@ export function ResumeReviewCard({
     if (file) handleFile(file);
   };
 
-  const handleReview = async () => {
-    if (resumeText.trim().length < 40) {
+  const handleReview = async (overrideText = null) => {
+    const textToRate = typeof overrideText === 'string' ? overrideText : resumeText;
+    if (textToRate.trim().length < 40) {
       setError('Upload a resume file or paste at least a few lines of your resume first.');
       return;
     }
@@ -109,9 +139,9 @@ export function ResumeReviewCard({
     setReviewing(true);
     try {
       const result = await api.reviewResume({
-        resumeText,
+        resumeText: textToRate,
         fileName: fileMeta?.fileName || 'Pasted Resume',
-        pageCount: fileMeta?.pages || null,
+        pageCount: typeof overrideText === 'string' ? 1 : (fileMeta?.pages || null),
         role,
         yoe,
         domain,
@@ -132,11 +162,87 @@ export function ResumeReviewCard({
     }
   };
 
+  const handleImprove = async () => {
+    if (resumeText.trim().length < 40) {
+      setError('Upload a resume file or paste your resume text first.');
+      return;
+    }
+    setError('');
+    setImproving(true);
+    try {
+      const result = await api.improveResume({
+        resumeText,
+        fileName: fileMeta?.fileName || 'Pasted Resume',
+        pageCount: fileMeta?.pages || null,
+        role,
+        yoe,
+        domain,
+        companyTrack,
+        companyName,
+        llmConfig,
+      });
+      const textOut = result.plainText || structuredResumeToText(result.structured);
+      setImproved(result);
+      setImprovedDraftText(textOut);
+      setImprovedEditMode(false);
+      setImprovedDirty(false);
+      setExpanded(true);
+      requestAnimationFrame(() => {
+        document.getElementById('improved-resume-panel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    } catch (err) {
+      console.warn('[resume-improve] failed:', err?.message);
+      setError(
+        formatFriendlyAiError(err, "Couldn't optimize your resume right now. Please try again.")
+      );
+    } finally {
+      setImproving(false);
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!improved) return;
+    setDownloadingPdf(true);
+    setError('');
+    try {
+      const targetName = buildResumePdfFilename(improved.structured, role.shortLabel || role.label);
+      await downloadResumePdf({
+        structured: improvedDirty ? null : improved.structured,
+        plainText: improvedDraftText || structuredResumeToText(improved.structured),
+        fileName: targetName,
+      });
+    } catch (err) {
+      console.warn('[resume-pdf] failed:', err?.message);
+      setError('Could not generate the PDF right now. Please try copying the improved text instead.');
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
+  const handleCopyImproved = async () => {
+    try {
+      await navigator.clipboard.writeText(improvedDraftText || structuredResumeToText(improved?.structured));
+      setCopiedImproved(true);
+      setTimeout(() => setCopiedImproved(false), 1600);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleRerateImproved = async () => {
+    const nextText = improvedDraftText || structuredResumeToText(improved?.structured);
+    if (!nextText.trim()) return;
+    await handleReview(nextText);
+  };
+
   const handleClear = () => {
     setResumeText('');
     setFileMeta(null);
     setReview(null);
     setReviewedProfileKey('');
+    setImproved(null);
+    setImprovedDraftText('');
+    setImprovedDirty(false);
     setError('');
   };
 
@@ -309,25 +415,47 @@ export function ResumeReviewCard({
               Judging for: <strong>{role.label}</strong> · {yoe} YoE · <strong>{domain.shortLabel}</strong>
               {companyName?.trim() ? ` · ${companyName.trim()}` : ` · ${companyTrack.shortLabel}`}
             </span>
-            <button
-              id="review-resume-btn"
-              type="button"
-              className="btn btn-primary"
-              onClick={handleReview}
-              disabled={reviewing || parsing || resumeText.trim().length < 40}
-            >
-              {reviewing ? (
-                <>
-                  <span className="spinner" />
-                  Reviewing like a Senior Dev...
-                </>
-              ) : (
-                <>
-                  <Sparkles size={15} />
-                  {review ? 'Re-rate Resume' : 'Rate Resume as Senior Dev'}
-                </>
-              )}
-            </button>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                id="improve-resume-btn"
+                type="button"
+                className="btn btn-secondary"
+                onClick={handleImprove}
+                disabled={improving || reviewing || parsing || resumeText.trim().length < 40}
+                title="Rewrite into a clean ATS-friendly resume toward 100/100 and export as PDF"
+              >
+                {improving ? (
+                  <>
+                    <span className="spinner" style={{ borderColor: 'rgba(0,0,0,0.2)', borderTopColor: 'var(--accent)' }} />
+                    Improving...
+                  </>
+                ) : (
+                  <>
+                    <Wand2 size={15} color="var(--accent)" />
+                    {improved ? 'Re-improve Resume' : 'Improve to ~100 & PDF'}
+                  </>
+                )}
+              </button>
+              <button
+                id="review-resume-btn"
+                type="button"
+                className="btn btn-primary"
+                onClick={() => handleReview()}
+                disabled={reviewing || improving || parsing || resumeText.trim().length < 40}
+              >
+                {reviewing ? (
+                  <>
+                    <span className="spinner" />
+                    Reviewing like a Senior Dev...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles size={15} />
+                    {review ? 'Re-rate Resume' : 'Rate Resume as Senior Dev'}
+                  </>
+                )}
+              </button>
+            </div>
           </div>
 
           {error && (
@@ -347,7 +475,7 @@ export function ResumeReviewCard({
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    onClick={handleReview}
+                    onClick={() => handleReview()}
                     disabled={reviewing}
                   >
                     <RotateCcw size={13} />
@@ -487,6 +615,258 @@ export function ResumeReviewCard({
                           <span key={kw} className="tag">{kw}</span>
                         ))}
                       </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Improved Resume Studio & PDF Export */}
+          {improved && (
+            <div id="improved-resume-panel" className="improved-resume-panel">
+              <div className="improved-head">
+                <div>
+                  <div className="section-step">Improved ATS Resume Ready</div>
+                  <h3 style={{ fontSize: 18, marginTop: 2 }}>
+                    Optimized for {role.label} · {domain.shortLabel}
+                  </h3>
+                  {improved.targetScoreNote && (
+                    <p style={{ fontSize: 12.5, color: 'var(--ink-secondary)', marginTop: 3 }}>
+                      {improved.targetScoreNote}
+                    </p>
+                  )}
+                </div>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  {(typeof improved.beforeScore === 'number' || typeof improved.afterScore === 'number') && (
+                    <span className="score-jump-pill">
+                      {improved.beforeScore ?? '—'} → {improved.afterScore ?? '95+'} / 100
+                    </span>
+                  )}
+                  {improved.engine && <span className="tag tag-accent">{improved.engine}</span>}
+                </div>
+              </div>
+
+              {improved.engine === 'rubric-fallback' && improved.notice && (
+                <div className="notice-banner" style={{ fontSize: 12.5 }}>
+                  <span>{improved.notice}</span>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenSettings}>
+                    <KeyRound size={13} />
+                    Add AI Key
+                  </button>
+                </div>
+              )}
+
+              {/* Changes Applied & Placeholders to Fill */}
+              <div className="eval-grid-2">
+                {improved.changesApplied?.length > 0 && (
+                  <div className="resume-subcard">
+                    <h3 style={{ color: 'var(--verdict-hire)' }}>
+                      <CheckCircle2 size={15} />
+                      What We Improved
+                    </h3>
+                    <ul className="clean-list">
+                      {improved.changesApplied.map((c, i) => (
+                        <li key={i}>{c}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {improved.placeholdersToFill?.length > 0 && (
+                  <div className="resume-subcard">
+                    <h3 style={{ color: '#92400e' }}>
+                      <AlertTriangle size={15} color="var(--verdict-lean)" />
+                      Fill Before Sending (No Fake Stats!)
+                    </h3>
+                    <ul className="clean-list">
+                      {improved.placeholdersToFill.map((p, i) => (
+                        <li key={i}>{p}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+
+              {/* Actions Toolbar */}
+              <div className="improved-actions-bar">
+                <div className="tab-group" role="tablist">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={!improvedEditMode}
+                    className={`tab-btn ${!improvedEditMode ? 'active' : ''}`}
+                    onClick={() => setImprovedEditMode(false)}
+                  >
+                    <Eye size={13} />
+                    PDF Preview
+                  </button>
+                  <button
+                    id="resume-edit-improved-btn"
+                    type="button"
+                    role="tab"
+                    aria-selected={improvedEditMode}
+                    className={`tab-btn ${improvedEditMode ? 'active' : ''}`}
+                    onClick={() => setImprovedEditMode(true)}
+                  >
+                    <Edit3 size={13} />
+                    Edit Text
+                  </button>
+                </div>
+
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    id="rerate-improved-btn"
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={handleRerateImproved}
+                    disabled={reviewing}
+                  >
+                    <RotateCcw size={13} />
+                    Re-rate Improved
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={handleCopyImproved}
+                  >
+                    {copiedImproved ? <Check size={13} /> : <Copy size={13} />}
+                    {copiedImproved ? 'Copied' : 'Copy Text'}
+                  </button>
+                  <button
+                    id="download-resume-pdf-btn"
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={handleDownloadPdf}
+                    disabled={downloadingPdf}
+                  >
+                    {downloadingPdf ? (
+                      <>
+                        <span className="spinner" />
+                        Building PDF...
+                      </>
+                    ) : (
+                      <>
+                        <Download size={14} />
+                        Download PDF
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {/* Live Preview Sheet OR Editable Textarea */}
+              {improvedEditMode ? (
+                <div className="field-card">
+                  <textarea
+                    id="improved-resume-editor"
+                    className="written-textarea"
+                    style={{ minHeight: 360, fontFamily: 'var(--font-mono)', fontSize: 12.5 }}
+                    value={improvedDraftText}
+                    onChange={(e) => {
+                      setImprovedDraftText(e.target.value);
+                      setImprovedDirty(true);
+                    }}
+                  />
+                  <span style={{ fontSize: 11.5, color: 'var(--ink-tertiary)' }}>
+                    Tip: Replace any [bracketed] metrics with your real numbers — Download PDF will export your edited version directly.
+                  </span>
+                </div>
+              ) : (
+                <div id="ats-paper-preview" className="ats-paper-preview">
+                  <div className="ats-header">
+                    <div className="ats-name">{renderWithPlaceholders(improved.structured?.header?.name || 'Your Name')}</div>
+                    <div className="ats-contact">
+                      {renderWithPlaceholders(
+                        [
+                          improved.structured?.header?.contactLine,
+                          ...(improved.structured?.header?.links || []),
+                        ]
+                          .filter(Boolean)
+                          .join('  |  ')
+                      )}
+                    </div>
+                  </div>
+
+                  {improved.structured?.summary && (
+                    <div>
+                      <div className="ats-sec-title">Summary</div>
+                      <p style={{ fontSize: 12.5, color: '#334155', margin: 0 }}>
+                        {renderWithPlaceholders(improved.structured.summary)}
+                      </p>
+                    </div>
+                  )}
+
+                  {improved.structured?.skills?.length > 0 && (
+                    <div>
+                      <div className="ats-sec-title">Technical Skills</div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 12.5, color: '#334155' }}>
+                        {improved.structured.skills.map((g, i) => (
+                          <div key={i}>
+                            {g.category && <strong style={{ color: '#0f172a' }}>{g.category}: </strong>}
+                            {Array.isArray(g.items) ? g.items.join(', ') : g.items}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {improved.structured?.experience?.length > 0 && (
+                    <div>
+                      <div className="ats-sec-title">Experience</div>
+                      {improved.structured.experience.map((exp, i) => (
+                        <div key={i} className="ats-entry">
+                          <div className="ats-entry-top">
+                            <strong>{[exp.role, exp.company].filter(Boolean).join(' — ')}</strong>
+                            <span className="ats-entry-meta">{[exp.dates, exp.location].filter(Boolean).join(' | ')}</span>
+                          </div>
+                          <ul>
+                            {(exp.bullets || []).map((b, j) => (
+                              <li key={j}>{renderWithPlaceholders(b)}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {improved.structured?.projects?.length > 0 && (
+                    <div>
+                      <div className="ats-sec-title">Projects</div>
+                      {improved.structured.projects.map((proj, i) => (
+                        <div key={i} className="ats-entry">
+                          <div className="ats-entry-top">
+                            <span>
+                              <strong>{proj.name}</strong>
+                              {proj.techStack && <em style={{ color: '#475569', fontSize: 12 }}> | {proj.techStack}</em>}
+                            </span>
+                            {proj.link && <span className="ats-entry-meta" style={{ color: 'var(--accent)' }}>{proj.link}</span>}
+                          </div>
+                          <ul>
+                            {(proj.bullets || []).map((b, j) => (
+                              <li key={j}>{renderWithPlaceholders(b)}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {improved.structured?.education?.length > 0 && (
+                    <div>
+                      <div className="ats-sec-title">Education</div>
+                      {improved.structured.education.map((edu, i) => (
+                        <div key={i} className="ats-entry">
+                          <div className="ats-entry-top">
+                            <strong>{renderWithPlaceholders(edu.school || edu.degree)}</strong>
+                            <span className="ats-entry-meta">{renderWithPlaceholders(edu.dates || '')}</span>
+                          </div>
+                          {(edu.degree || edu.details) && (
+                            <div style={{ fontSize: 12.2, color: '#475569' }}>
+                              {renderWithPlaceholders([edu.school ? edu.degree : '', edu.details].filter(Boolean).join(' | '))}
+                            </div>
+                          )}
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
