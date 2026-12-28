@@ -3402,8 +3402,14 @@ a.source-chip:hover {
 }
 
 .hero-kicker {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  padding: 5px 14px;
+  border-radius: var(--radius-pill);
   background: linear-gradient(90deg, rgba(34, 211, 238, 0.16), rgba(168, 85, 247, 0.18), rgba(236, 72, 153, 0.16));
-  border: 1px solid rgba(34, 211, 238, 0.4);
+  border: 1px solid rgba(34, 211, 238, 0.42);
   color: #a5f3fc;
   box-shadow: 0 0 22px rgba(34, 211, 238, 0.18);
   backdrop-filter: blur(10px);
@@ -3631,9 +3637,34 @@ select option {
   border-bottom: 1px solid rgba(139, 92, 246, 0.22);
 }
 
-.brief-pane,
+.brief-pane {
+  background: rgba(6, 7, 20, 0.28);
+}
+
 .workspace-pane {
-  background: transparent;
+  background: rgba(6, 7, 20, 0.48);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+/* Active Category & Round Step Pills (match electric holo theme) */
+.bank-cat-pill.active,
+.cat-pill.active,
+.bank-cat-btn.active,
+.round-cat-pill.active,
+.step-pill.current,
+.step-pill-btn.current {
+  background: linear-gradient(120deg, #06b6d4 0%, #8b5cf6 58%, #ec4899 100%) !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
+  box-shadow: 0 0 18px rgba(139, 92, 246, 0.42), 0 0 12px rgba(34, 211, 238, 0.28);
+}
+
+.bank-cat-pill.active span,
+.cat-pill.active span,
+.bank-cat-btn.active span,
+.round-cat-pill.active span {
+  color: rgba(255, 255, 255, 0.94) !important;
 }
 
 .tab-group {
