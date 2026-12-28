@@ -11,7 +11,7 @@ import {
   Target,
   TrendingUp,
 } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { ROUND_TYPES } from '../data/catalog';
 import { getStandaloneUrl, isEmbeddedPreview } from '../firebase';
 import { verdictTone } from '../utils/api';
@@ -118,7 +118,13 @@ export function ProgressView({
   onResume,
   onViewReport,
   onStartNew,
+  studyState = { bookmarks: [], items: [] },
+  targetRole = { id: 'sde2', label: 'SDE-2' },
+  onPracticeQuestionById,
+  onMarkReviewed,
+  onRemoveStudyItem,
 }) {
+  const [nowMs] = useState(() => Date.now());
   const analytics = useMemo(() => {
     const completedSessions = sessions.filter((s) => Boolean(s.finalReport));
     const inProgressSessions = sessions.filter((s) => !s.finalReport);
@@ -411,6 +417,115 @@ export function ProgressView({
               )}
             </div>
           )}
+        </section>
+      </div>
+
+      {/* Role Readiness Checklist & Spaced-Repetition Queue */}
+      <div className="eval-grid-2">
+        <section id="role-readiness-card" className="eval-card">
+          <div className="eval-card-head">
+            <div>
+              <h3>{targetRole?.label || 'SDE-2'} Readiness Checklist</h3>
+              <p className="eval-card-sub">Bar: {['sde3', 'staff'].includes(targetRole?.id) ? '7.5' : ['intern', 'entry'].includes(targetRole?.id) ? '6.5' : '7.0'}/10 average per round type.</p>
+            </div>
+            <CheckCircle2 size={16} color="var(--accent)" />
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {[
+              { label: 'DSA', required: true },
+              { label: 'HLD', required: !['intern', 'entry'].includes(targetRole?.id) },
+              { label: 'LLD', required: !['intern', 'entry'].includes(targetRole?.id) },
+              { label: 'Machine Coding', required: ['sde1', 'sde2', 'sde3', 'staff'].includes(targetRole?.id) },
+              { label: 'Behavioral', required: true },
+            ].map((item) => {
+              const bar = ['sde3', 'staff'].includes(targetRole?.id) ? 7.5 : ['intern', 'entry'].includes(targetRole?.id) ? 6.5 : 7.0;
+              const match = analytics.roundBreakdown.find((b) =>
+                b.label.toLowerCase().includes(item.label.toLowerCase()) ||
+                (item.label === 'HLD' && b.label.toLowerCase().includes('system'))
+              );
+              const avg = match?.avg ?? null;
+              const status = avg === null ? 'Not Tested' : avg >= bar ? 'Ready' : avg >= bar - 1.2 ? 'Close' : 'Needs Focus';
+              const tone = status === 'Ready' ? 'verdict-hire' : status === 'Close' ? 'verdict-lean' : status === 'Needs Focus' ? 'verdict-no' : '';
+              return (
+                <div key={item.label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 8, background: 'var(--bg-subtle)' }}>
+                  <div>
+                    <strong style={{ fontSize: 13 }}>{item.label}</strong>
+                    <span style={{ fontSize: 11.5, color: 'var(--ink-tertiary)', marginLeft: 8 }}>
+                      {avg !== null ? `${avg}/10 (${match.count}x)` : item.required ? 'Required' : 'Optional'}
+                    </span>
+                  </div>
+                  <span className={tone ? `verdict-pill ${tone}` : 'tag'} style={{ fontSize: 11, padding: '2px 8px' }}>
+                    {status}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        <section id="study-queue-card" className="eval-card">
+          <div className="eval-card-head">
+            <div>
+              <h3>Due for Review Queue</h3>
+              <p className="eval-card-sub">
+                Spaced repetition (1 → 3 → 7 → 14d) for skipped or weak questions · {studyState?.bookmarks?.length || 0} saved
+              </p>
+            </div>
+            <Clock size={16} color="var(--accent)" />
+          </div>
+          {(() => {
+            const now = nowMs;
+            const items = [...(studyState?.items || [])].sort(
+              (a, b) => new Date(a.nextReviewAt || 0) - new Date(b.nextReviewAt || 0)
+            );
+            const dueCount = items.filter((i) => !i.nextReviewAt || new Date(i.nextReviewAt).getTime() <= now).length;
+            if (items.length === 0) {
+              return (
+                <p style={{ fontSize: 13.5, color: 'var(--ink-tertiary)' }}>
+                  Questions you skip or score below 6.5/10 are scheduled here automatically so you can drill weak spots at the right interval.
+                </p>
+              );
+            }
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {dueCount > 0 && (
+                  <span className="tag tag-diff-med" style={{ alignSelf: 'flex-start' }}>
+                    {dueCount} due now
+                  </span>
+                )}
+                {items.slice(0, 6).map((item) => {
+                  const isDue = !item.nextReviewAt || new Date(item.nextReviewAt).getTime() <= now;
+                  return (
+                    <div key={item.questionId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border-subtle)', flexWrap: 'wrap' }}>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ fontSize: 13, fontWeight: 600 }}>{item.title}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--ink-tertiary)' }}>
+                          {item.reason} · {isDue ? 'Due today' : `Next in ${item.intervalDays}d`}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: 4 }}>
+                        {onPracticeQuestionById && (
+                          <button type="button" className="btn btn-primary btn-sm" onClick={() => onPracticeQuestionById(item.questionId)}>
+                            Practice
+                          </button>
+                        )}
+                        {onMarkReviewed && (
+                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => onMarkReviewed(item.questionId)}>
+                            Done
+                          </button>
+                        )}
+                        {onRemoveStudyItem && (
+                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => onRemoveStudyItem(item.questionId)}>
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </section>
       </div>
 

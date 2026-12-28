@@ -102,6 +102,97 @@ export const TEST_SUITES = {
       ];
     `,
   },
+  'dsa-merge-k-intervals': {
+    label: 'allocateRooms(intervals, buffer)',
+    runner: `
+      if (typeof allocateRooms !== 'function') throw new Error('Define function allocateRooms(intervals, buffer)');
+      const r1 = allocateRooms([[0, 30], [5, 10], [15, 20]], 0);
+      const r2 = allocateRooms([[1, 5], [5, 10]], 0);
+      const r3 = allocateRooms([[1, 5], [5, 10]], 1);
+      const r4 = allocateRooms([], 0);
+      return [
+        { name: 'Overlapping meetings', input: '[[0,30],[5,10],[15,20]], buffer=0', expected: 2, actual: r1?.rooms },
+        { name: 'Touching no buffer', input: '[[1,5],[5,10]], buffer=0', expected: 1, actual: r2?.rooms },
+        { name: 'Touching with buffer=1', input: '[[1,5],[5,10]], buffer=1', expected: 2, actual: r3?.rooms },
+        { name: 'Empty input', input: '[], buffer=0', expected: 0, actual: r4?.rooms },
+      ];
+    `,
+  },
+  'dsa-sliding-window-logs': {
+    label: 'minWindow(events, required)',
+    runner: `
+      if (typeof minWindow !== 'function') throw new Error('Define function minWindow(events, required)');
+      return [
+        { name: 'Classic minimum', input: '"ADOBECODEBANC", "ABC"', expected: 'BANC', actual: minWindow('ADOBECODEBANC', 'ABC') },
+        { name: 'Exact match', input: '"a", "a"', expected: 'a', actual: minWindow('a', 'a') },
+        { name: 'Impossible', input: '"a", "aa"', expected: '', actual: minWindow('a', 'aa') },
+        { name: 'Empty required', input: '"abc", ""', expected: '', actual: minWindow('abc', '') },
+      ];
+    `,
+  },
+  'rep-zomato-lfu-cache': {
+    label: 'LFUCache(capacity)',
+    runner: `
+      if (typeof LFUCache !== 'function') throw new Error('Define class LFUCache');
+      const cache = new LFUCache(2);
+      cache.put(1, 1);
+      cache.put(2, 2);
+      const g1 = cache.get(1);
+      cache.put(3, 3);
+      const g2 = cache.get(2);
+      const g3 = cache.get(3);
+      cache.put(4, 4);
+      const g4 = cache.get(1);
+      const g5 = cache.get(3);
+      const g6 = cache.get(4);
+      return [
+        { name: 'Get promotes freq', input: 'get(1)', expected: 1, actual: g1 },
+        { name: 'Evicts least frequent', input: 'get(2) after put(3)', expected: -1, actual: g2 },
+        { name: 'Keeps new key', input: 'get(3)', expected: 3, actual: g3 },
+        { name: 'Tie-breaks by LRU', input: 'get(1), get(3), get(4)', expected: [-1, 3, 4], actual: [g4, g5, g6] },
+      ];
+    `,
+  },
+  'rep-amazon-rotten-oranges-lp': {
+    label: 'orangesRotting(grid)',
+    runner: `
+      if (typeof orangesRotting !== 'function') throw new Error('Define function orangesRotting(grid)');
+      return [
+        { name: 'Standard grid', input: '[[2,1,1],[1,1,0],[0,1,1]]', expected: 4, actual: orangesRotting([[2,1,1],[1,1,0],[0,1,1]]) },
+        { name: 'Unreachable fresh', input: '[[2,1,1],[0,1,1],[1,0,1]]', expected: -1, actual: orangesRotting([[2,1,1],[0,1,1],[1,0,1]]) },
+        { name: 'No fresh oranges', input: '[[0,2]]', expected: 0, actual: orangesRotting([[0,2]]) },
+      ];
+    `,
+  },
+  'rep-stripe-http-parser': {
+    label: 'parseAcceptLanguage(header, supportedTags)',
+    runner: `
+      if (typeof parseAcceptLanguage !== 'function') throw new Error('Define function parseAcceptLanguage(header, supportedTags)');
+      return [
+        { name: 'Exact ordering', input: '"en-US, fr-CA, fr-FR"', expected: ['en-US', 'fr-CA'], actual: parseAcceptLanguage('en-US, fr-CA, fr-FR', ['fr-CA', 'en-US', 'de-DE']) },
+        { name: 'Prefix fallback', input: '"fr, en-US"', expected: ['fr-CA', 'fr-FR', 'en-US'], actual: parseAcceptLanguage('fr, en-US', ['en-US', 'fr-CA', 'fr-FR']) },
+        { name: 'Empty header', input: '""', expected: [], actual: parseAcceptLanguage('', ['en-US']) },
+      ];
+    `,
+  },
+  'prac-rate-limiter': {
+    label: 'TokenBucketLimiter(opts)',
+    runner: `
+      if (typeof TokenBucketLimiter !== 'function') throw new Error('Define class TokenBucketLimiter');
+      const rl = new TokenBucketLimiter({ capacity: 2, refillRatePerSec: 1 });
+      const c1 = rl.check('u1', 0);
+      const c2 = rl.check('u1', 0);
+      const c3 = rl.check('u1', 0);
+      const c4 = rl.check('u1', 1000);
+      const allowed = (r) => Boolean(typeof r === 'object' ? r?.allowed : r);
+      return [
+        { name: '1st request allowed', input: 'check("u1", 0)', expected: true, actual: allowed(c1) },
+        { name: '2nd request allowed', input: 'check("u1", 0)', expected: true, actual: allowed(c2) },
+        { name: '3rd request throttled', input: 'check("u1", 0)', expected: false, actual: allowed(c3) },
+        { name: 'Refills after 1s', input: 'check("u1", 1000)', expected: true, actual: allowed(c4) },
+      ];
+    `,
+  },
 };
 
 export function hasRunnableTests(questionId) {
@@ -116,7 +207,7 @@ function deepEqual(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-export function runJsTestsInSandbox(questionId, userCode, timeoutMs = 2000) {
+export function runJsTestsInSandbox(questionId, userCode, timeoutMs = 2000, customCases = []) {
   const suite = TEST_SUITES[questionId];
   if (!suite) {
     return Promise.resolve({ supported: false, passed: 0, total: 0, cases: [], error: '' });
@@ -130,6 +221,27 @@ export function runJsTestsInSandbox(questionId, userCode, timeoutMs = 2000) {
       error: 'Write or paste your JavaScript solution first, then click Run Tests.',
     });
   }
+
+  const fnName = suite.label.split('(')[0].trim();
+  const isClassSuite = /^[A-Z]/.test(fnName);
+  const validCustom = !isClassSuite && Array.isArray(customCases)
+    ? customCases.filter((c) => c?.args?.trim() && c?.expected?.trim())
+    : [];
+
+  const customRunner = validCustom.length
+    ? `\nconst __extra = [];\n` +
+      validCustom
+        .map((c, idx) => {
+          const name = JSON.stringify(c.name || `Custom ${idx + 1}`);
+          const input = JSON.stringify(c.args);
+          return `try { __extra.push({ name: ${name}, input: ${input}, expected: JSON.parse(${JSON.stringify(c.expected)}), actual: ${fnName}(${c.args}) }); } catch (ce) { __extra.push({ name: ${name}, input: ${input}, expected: ${JSON.stringify(c.expected)}, actual: 'Error: ' + (ce && ce.message ? ce.message : ce) }); }`;
+        })
+        .join('\n')
+    : '';
+
+  const combinedRunner = validCustom.length
+    ? `const __base = (() => { ${suite.runner} })();\n${customRunner}\nreturn __base.concat(__extra);`
+    : suite.runner;
 
   return new Promise((resolve) => {
     const workerSrc = `
@@ -191,6 +303,7 @@ export function runJsTestsInSandbox(questionId, userCode, timeoutMs = 2000) {
         const passed = evaluated.filter((c) => c.pass).length;
         resolve({
           supported: true,
+          runtime: 'js-worker',
           passed,
           total: evaluated.length,
           elapsedMs: data.elapsedMs,
@@ -211,7 +324,7 @@ export function runJsTestsInSandbox(questionId, userCode, timeoutMs = 2000) {
           error: err?.message || 'Runtime error while running tests.',
         });
       };
-      worker.postMessage({ code: userCode, runner: suite.runner });
+      worker.postMessage({ code: userCode, runner: combinedRunner });
     } catch (err) {
       if (!settled) {
         settled = true;

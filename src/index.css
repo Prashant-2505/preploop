@@ -3244,3 +3244,132 @@ a.source-chip:hover {
 }
 
 
+
+/* ── HLD Architecture Whiteboard ─────────────────────────────────────────── */
+.whiteboard-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.whiteboard-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.whiteboard-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wb-chip {
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  color: var(--ink-secondary);
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.wb-chip:hover {
+  border-color: var(--accent);
+  color: var(--ink-primary);
+}
+
+.wb-connect-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  font-size: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+}
+
+.wb-canvas-wrap {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--bg-canvas);
+}
+
+.wb-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: none;
+}
+
+.wb-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* ── Attempt Diff Viewer ─────────────────────────────────────────────────── */
+.diff-viewer {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-canvas);
+  overflow: auto;
+  max-height: 260px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.diff-line {
+  display: flex;
+  padding: 1px 10px;
+  white-space: pre;
+}
+
+.diff-sign {
+  width: 18px;
+  flex-shrink: 0;
+  color: var(--ink-tertiary);
+  user-select: none;
+}
+
+.diff-add {
+  background: rgba(15, 118, 110, 0.11);
+  color: #065f46;
+}
+
+.diff-del {
+  background: rgba(185, 28, 28, 0.09);
+  color: #991b1b;
+}
+
+/* ── STAR Checker & Custom Test Cases ────────────────────────────────────── */
+.star-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.custom-test-box {
+  padding: 10px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+}

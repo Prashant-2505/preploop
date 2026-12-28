@@ -1,4 +1,4 @@
-import { ArrowRight, ExternalLink, Search, Sparkles } from 'lucide-react';
+import { ArrowRight, Bookmark, ExternalLink, Search, Sparkles } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   getAllAskedCompanies,
@@ -14,11 +14,14 @@ export function RoundBankView({
   generatingAi,
   aiError,
   onDismissAiError,
+  bookmarks = [],
+  onToggleBookmark,
 }) {
   const [category, setCategory] = useState('all');
   const [companyFilter, setCompanyFilter] = useState('all');
   const [sourceFilter, setSourceFilter] = useState('all');
   const [difficultyFilter, setDifficultyFilter] = useState('all');
+  const [bookmarkedOnly, setBookmarkedOnly] = useState(false);
   const [search, setSearch] = useState('');
 
   const allCompanies = useMemo(() => getAllAskedCompanies(), []);
@@ -37,6 +40,7 @@ export function RoundBankView({
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
     return QUESTION_BANK.filter((q) => {
+      if (bookmarkedOnly && !bookmarks.includes(q.id)) return false;
       if (category !== 'all' && q.roundCategory !== category) return false;
       if (companyFilter !== 'all' && !(q.askedInCompanies || []).includes(companyFilter)) return false;
       if (sourceFilter !== 'all' && q.sourcePlatform !== sourceFilter) return false;
@@ -50,7 +54,7 @@ export function RoundBankView({
       }
       return true;
     });
-  }, [category, companyFilter, sourceFilter, difficultyFilter, search]);
+  }, [category, companyFilter, sourceFilter, difficultyFilter, bookmarkedOnly, bookmarks, search]);
 
   const catLabelMap = useMemo(
     () => Object.fromEntries(ROUND_BANK_CATEGORIES.map((c) => [c.id, c.label])),
@@ -148,9 +152,20 @@ export function RoundBankView({
 
       {/* Results Header + Live AI Fetch */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '18px 0 14px', flexWrap: 'wrap', gap: 10 }}>
-        <span style={{ fontSize: 13, color: 'var(--ink-secondary)', fontFamily: 'var(--font-mono)' }}>
-          Showing {filtered.length} of {QUESTION_BANK.length} reported questions
-        </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 13, color: 'var(--ink-secondary)', fontFamily: 'var(--font-mono)' }}>
+            Showing {filtered.length} of {QUESTION_BANK.length} reported questions
+          </span>
+          <button
+            id="bank-bookmark-filter-btn"
+            type="button"
+            className={`btn btn-sm ${bookmarkedOnly ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setBookmarkedOnly((v) => !v)}
+          >
+            <Bookmark size={13} fill={bookmarkedOnly ? 'currentColor' : 'none'} />
+            Saved ({bookmarks.length})
+          </button>
+        </div>
         <button
           id="bank-ai-generate-btn"
           type="button"
@@ -198,6 +213,7 @@ export function RoundBankView({
               setCompanyFilter('all');
               setSourceFilter('all');
               setDifficultyFilter('all');
+              setBookmarkedOnly(false);
               setSearch('');
             }}
           >
@@ -213,13 +229,28 @@ export function RoundBankView({
               ? 'tag-diff-med'
               : '';
             const snippet = (q.prompt || '').replace(/[`#*]/g, '').split('\n')[0].slice(0, 150);
+            const isSaved = bookmarks.includes(q.id);
 
             return (
               <article key={q.id} className="bank-card">
-                <div className="bank-card-top">
-                  <span className="tag tag-accent">{catLabelMap[q.roundCategory] || q.type}</span>
-                  <span className={`tag ${diffClass}`}>{q.difficulty}</span>
-                  <span className="tag">{q.recency || 'Reported'}</span>
+                <div className="bank-card-top" style={{ justifyContent: 'space-between' }}>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <span className="tag tag-accent">{catLabelMap[q.roundCategory] || q.type}</span>
+                    <span className={`tag ${diffClass}`}>{q.difficulty}</span>
+                    <span className="tag">{q.recency || 'Reported'}</span>
+                  </div>
+                  {onToggleBookmark && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      style={{ padding: '4px 6px', color: isSaved ? 'var(--accent)' : 'var(--ink-tertiary)' }}
+                      onClick={() => onToggleBookmark(q.id)}
+                      aria-label={isSaved ? 'Remove bookmark' : 'Bookmark question'}
+                      title={isSaved ? 'Remove bookmark' : 'Save for later review'}
+                    >
+                      <Bookmark size={14} fill={isSaved ? 'currentColor' : 'none'} />
+                    </button>
+                  )}
                 </div>
 
                 <h2 className="bank-card-title">{q.title}</h2>

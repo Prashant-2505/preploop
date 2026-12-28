@@ -56,6 +56,7 @@ function buildMarkdownReport(session, finalReport) {
 export function FinalScorecard({ session, onStartNew, onRetryWeakest }) {
   const report = session.finalReport;
   const [openRoundIdx, setOpenRoundIdx] = useState(null);
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   if (!report) return null;
 
@@ -87,6 +88,27 @@ export function FinalScorecard({ session, onStartNew, onRetryWeakest }) {
     URL.revokeObjectURL(url);
   };
 
+  const handleExportPdf = async () => {
+    setExportingPdf(true);
+    try {
+      const { exportScorecardPdf } = await import('../utils/scorecardExport');
+      await exportScorecardPdf(session, report);
+    } catch (err) {
+      console.error('[exportPdf] failed:', err);
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
+  const handleSharePng = async () => {
+    try {
+      const { exportScorecardPng } = await import('../utils/scorecardExport');
+      exportScorecardPng(session, report);
+    } catch (err) {
+      console.error('[exportPng] failed:', err);
+    }
+  };
+
   return (
     <main className="eval-shell">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
@@ -100,9 +122,16 @@ export function FinalScorecard({ session, onStartNew, onRetryWeakest }) {
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={handleExport}>
+          <button id="export-scorecard-pdf-btn" type="button" className="btn btn-secondary btn-sm" onClick={handleExportPdf} disabled={exportingPdf}>
             <Download size={14} />
-            Export Markdown
+            {exportingPdf ? 'Building PDF…' : 'Export PDF'}
+          </button>
+          <button id="share-scorecard-png-btn" type="button" className="btn btn-secondary btn-sm" onClick={handleSharePng}>
+            <Download size={14} />
+            Share Card (PNG)
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={handleExport}>
+            Markdown
           </button>
           {weakestIdx >= 0 && (
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => onRetryWeakest(weakestIdx)}>

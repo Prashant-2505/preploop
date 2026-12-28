@@ -1,0 +1,17 @@
+{
+  "name": "PrepLoop — SWE Mock Interview Studio",
+  "short_name": "PrepLoop",
+  "description": "Multi-round software engineering mock interviews with approach-first grading, HLD whiteboard, JS/Python tests, and resume review.",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#faf9f6",
+  "theme_color": "#161614",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

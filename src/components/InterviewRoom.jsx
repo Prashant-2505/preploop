@@ -17,6 +17,8 @@ import {
   Send,
   Shuffle,
   Sparkles,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -24,8 +26,12 @@ import { LANGUAGES, ROUND_TYPES } from '../data/catalog';
 import { QUESTION_BANK, ROUND_BANK_CATEGORIES } from '../data/questionBank';
 import { api, formatFriendlyAiError, formatTime } from '../utils/api';
 import { getBoilerplateForLanguage, isBoilerplateCode } from '../utils/boilerplate';
+import { checkStarStructure } from '../utils/jdAndResume';
 import { getTestSuiteLabel, hasRunnableTests, runJsTestsInSandbox } from '../utils/jsTestRunner';
+import { getPythonSuiteLabel, hasPythonTests, runPythonTestsInSandbox } from '../utils/pythonTestRunner';
+import { isTtsSupported, speakText, stopSpeaking } from '../utils/voiceTts';
 import { CodeEditor } from './CodeEditor';
+import { HldWhiteboard } from './HldWhiteboard';
 import { SolutionTab } from './SolutionTab';
 import { VoiceDictationButton } from './VoiceDictationButton';
 
@@ -179,8 +185,48 @@ export function InterviewRoom({
   const [checkingApproach, setCheckingApproach] = useState(false);
   const [approachFeedback, setApproachFeedback] = useState(null);
   const [approachError, setApproachError] = useState('');
+  const [speaking, setSpeaking] = useState(false);
+  const [twoWayVoice, setTwoWayVoice] = useState(false);
+  const [pyStatus, setPyStatus] = useState('');
+  const [showCustomTests, setShowCustomTests] = useState(false);
+  const [customArgs, setCustomArgs] = useState('');
+  const [customExpected, setCustomExpected] = useState('');
+  const [customCases, setCustomCases] = useState([]);
 
   const canRunJsTests = hasRunnableTests(question?.id) && language === 'javascript';
+  const canRunPyTests = hasPythonTests(question?.id) && language === 'python';
+  const canRunTests = canRunJsTests || canRunPyTests;
+  const activeSuiteLabel = canRunPyTests ? getPythonSuiteLabel(question?.id) : getTestSuiteLabel(question?.id);
+  const supportsCustomArgs = canRunTests && !/^[A-Z]/.test(activeSuiteLabel);
+  const starCheck = useMemo(
+    () => (round.type === 'behavioral' ? checkStarStructure(writtenAnswer) : null),
+    [round.type, writtenAnswer]
+  );
+
+  useEffect(() => () => stopSpeaking(), []);
+
+  const handleToggleSpeak = (textToSpeak) => {
+    if (speaking) {
+      stopSpeaking();
+      setSpeaking(false);
+      return;
+    }
+    speakText(textToSpeak, {
+      onStart: () => setSpeaking(true),
+      onEnd: () => setSpeaking(false),
+      onError: () => setSpeaking(false),
+    });
+  };
+
+  const handleAddCustomCase = () => {
+    if (!customArgs.trim() || !customExpected.trim()) return;
+    setCustomCases((prev) => [
+      ...prev,
+      { name: `Custom ${prev.length + 1}`, args: customArgs.trim(), expected: customExpected.trim() },
+    ]);
+    setCustomArgs('');
+    setCustomExpected('');
+  };
 
   const handleLanguageChange = (nextLang) => {
     if (nextLang === language) return;
@@ -237,11 +283,18 @@ export function InterviewRoom({
 
   const handleRunTests = async () => {
     setRunningTests(true);
+    setPyStatus('');
     try {
-      const res = await runJsTestsInSandbox(question?.id, code);
-      setTestResults(res);
+      if (canRunPyTests) {
+        const res = await runPythonTestsInSandbox(question?.id, code, customCases, setPyStatus);
+        setTestResults(res);
+      } else {
+        const res = await runJsTestsInSandbox(question?.id, code, 2000, customCases);
+        setTestResults(res);
+      }
     } finally {
       setRunningTests(false);
+      setPyStatus('');
     }
   };
 
@@ -310,6 +363,13 @@ export function InterviewRoom({
         llmConfig,
       });
       setPendingFollowUp(res);
+      if (twoWayVoice && res?.question) {
+        speakText(res.question, {
+          onStart: () => setSpeaking(true),
+          onEnd: () => setSpeaking(false),
+          onError: () => setSpeaking(false),
+        });
+      }
       if (res.notice) setStatusMessage(res.notice);
     } catch (err) {
       console.warn('[followup] failed:', err?.message);
@@ -516,6 +576,29 @@ export function InterviewRoom({
               </span>
             )}
           </div>
+
+          {isTtsSupported() && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', margin: '6px 0 2px' }}>
+              <button
+                id="read-prompt-tts-btn"
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => handleToggleSpeak(`${question?.title || ''}. ${question?.prompt || ''}`)}
+              >
+                {speaking ? <VolumeX size={13} /> : <Volume2 size={13} color="var(--accent)" />}
+                {speaking ? 'Stop Voice' : 'Read Aloud'}
+              </button>
+              <button
+                id="two-way-voice-toggle-btn"
+                type="button"
+                className={`btn btn-sm ${twoWayVoice ? 'btn-primary' : 'btn-ghost'}`}
+                onClick={() => setTwoWayVoice((v) => !v)}
+                title="Automatically read interviewer follow-ups aloud"
+              >
+                {twoWayVoice ? 'Two-Way Voice: ON' : 'Two-Way Voice: OFF'}
+              </button>
+            </div>
+          )}
 
           <PromptRenderer text={question?.prompt || ''} />
 
@@ -729,6 +812,28 @@ export function InterviewRoom({
                     : 'Explain your approach, data structures, edge cases, and worst-case time/space complexity. A strong approach alone is enough — full code is optional...'
                 }
               />
+              {starCheck && (
+                <div id="star-checker-bar" className="star-bar">
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <span className="spec-label" style={{ marginRight: 2 }}>STAR:</span>
+                    {[
+                      { key: 'situation', label: 'Situation' },
+                      { key: 'task', label: 'Task' },
+                      { key: 'action', label: 'Action' },
+                      { key: 'result', label: 'Result' },
+                    ].map((p) => (
+                      <span
+                        key={p.key}
+                        className={`tag ${starCheck[p.key] ? 'tag-accent' : ''}`}
+                        style={{ opacity: starCheck[p.key] ? 1 : 0.6, fontSize: 11 }}
+                      >
+                        {starCheck[p.key] ? '✓ ' : '○ '}{p.label}
+                      </span>
+                    ))}
+                  </div>
+                  <span style={{ fontSize: 11.5, color: 'var(--ink-secondary)' }}>{starCheck.summary}</span>
+                </div>
+              )}
               {approachError && (
                 <div className="notice-banner" style={{ fontSize: 12.5 }}>
                   <span>{approachError}</span>
@@ -829,37 +934,93 @@ export function InterviewRoom({
                 label={isDesignRound ? 'API / Pseudocode' : 'Solution Code'}
               />
 
-              {canRunJsTests && (
+              {canRunTests && (
                 <div className="test-bar">
                   <div className="test-bar-info">
                     <span className="test-bar-label">
-                      Browser Sandbox · <code>{getTestSuiteLabel(question?.id)}</code>
+                      {canRunPyTests ? 'Python (Pyodide) Sandbox' : 'Browser JS Sandbox'} · <code>{activeSuiteLabel}</code>
                     </span>
-                    <span className="test-bar-sub">Runs locally — no API key required</span>
+                    <span className="test-bar-sub">
+                      {pyStatus || (canRunPyTests ? 'Lazy-loads WebAssembly on first run — no API key needed' : 'Runs locally — no API key required')}
+                    </span>
                   </div>
-                  <button
-                    id="run-js-tests-btn"
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={handleRunTests}
-                    disabled={runningTests}
-                  >
-                    {runningTests ? (
-                      <>
-                        <span className="spinner" style={{ borderColor: 'rgba(0,0,0,0.2)', borderTopColor: 'var(--ink-primary)' }} />
-                        Running...
-                      </>
-                    ) : (
-                      <>
-                        <Play size={12} />
-                        Run Tests
-                      </>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {supportsCustomArgs && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => setShowCustomTests((v) => !v)}
+                      >
+                        + Test Case{customCases.length ? ` (${customCases.length})` : ''}
+                      </button>
                     )}
-                  </button>
+                    <button
+                      id="run-js-tests-btn"
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={handleRunTests}
+                      disabled={runningTests}
+                    >
+                      {runningTests ? (
+                        <>
+                          <span className="spinner" style={{ borderColor: 'rgba(0,0,0,0.2)', borderTopColor: 'var(--ink-primary)' }} />
+                          Running...
+                        </>
+                      ) : (
+                        <>
+                          <Play size={12} />
+                          {canRunPyTests ? 'Run Python Tests' : 'Run Tests'}
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
               )}
 
-              {testResults && canRunJsTests && (
+              {showCustomTests && supportsCustomArgs && (
+                <div className="custom-test-box">
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <input
+                      type="text"
+                      className="form-input"
+                      style={{ flex: '1 1 180px', padding: '5px 8px', fontSize: 12, fontFamily: 'var(--font-mono)' }}
+                      placeholder="Args e.g. [2,7,11], 9"
+                      value={customArgs}
+                      onChange={(e) => setCustomArgs(e.target.value)}
+                    />
+                    <input
+                      type="text"
+                      className="form-input"
+                      style={{ flex: '0 1 150px', padding: '5px 8px', fontSize: 12, fontFamily: 'var(--font-mono)' }}
+                      placeholder="Expected JSON e.g. [0,1]"
+                      value={customExpected}
+                      onChange={(e) => setCustomExpected(e.target.value)}
+                    />
+                    <button type="button" className="btn btn-primary btn-sm" onClick={handleAddCustomCase}>
+                      Add
+                    </button>
+                  </div>
+                  {customCases.length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                      {customCases.map((cc, idx) => (
+                        <span key={idx} className="tag" style={{ fontSize: 11, fontFamily: 'var(--font-mono)' }}>
+                          {cc.args} → {cc.expected}{' '}
+                          <button
+                            type="button"
+                            onClick={() => setCustomCases((prev) => prev.filter((_, i) => i !== idx))}
+                            style={{ background: 'none', border: 'none', cursor: 'pointer', marginLeft: 4, color: 'var(--ink-tertiary)' }}
+                            aria-label="Remove custom test"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {testResults && canRunTests && (
                 <div className={`test-results-panel ${testResults.error ? 'err' : testResults.passed === testResults.total ? 'all-pass' : 'partial'}`}>
                   {testResults.error ? (
                     <div className="test-error-msg">{testResults.error}</div>
@@ -897,22 +1058,34 @@ export function InterviewRoom({
             </div>
           )}
 
-          {/* Architecture / Diagram Scratchpad */}
+          {/* Architecture / Diagram Whiteboard + Scratchpad */}
           {activeTab === 'diagram' && (
-            <div className="field-card">
-              <div className="field-head">
-                <label htmlFor="diagram-scratchpad">
-                  ASCII Architecture Diagram / Schema / Dry-Run Trace
-                </label>
-              </div>
-              <textarea
-                id="diagram-scratchpad"
-                className="written-textarea"
-                style={{ fontFamily: 'var(--font-mono)', fontSize: 12.5, minHeight: 340 }}
-                value={diagramNotes}
-                onChange={(e) => setDiagramNotes(e.target.value)}
-                placeholder={`Client -> CDN/LB -> API Gateway -> Core Service -> [Primary DB + Redis Cache]\n                                       |\n                                       v\n                                Kafka Event Bus -> Async Workers -> DLQ`}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <HldWhiteboard
+                syncedCount={diagramNotes.includes('```mermaid') ? 1 : 0}
+                onSyncToNotes={(serialized) => {
+                  setDiagramNotes((prev) =>
+                    prev.trim()
+                      ? `${prev.replace(/## Architecture Diagram[\s\S]*$/m, '').trim()}\n\n${serialized}`
+                      : serialized
+                  );
+                }}
               />
+              <div className="field-card">
+                <div className="field-head">
+                  <label htmlFor="diagram-scratchpad">
+                    Graded Architecture Notes / Schema / Mermaid Diagram
+                  </label>
+                </div>
+                <textarea
+                  id="diagram-scratchpad"
+                  className="written-textarea"
+                  style={{ fontFamily: 'var(--font-mono)', fontSize: 12.5, minHeight: 200 }}
+                  value={diagramNotes}
+                  onChange={(e) => setDiagramNotes(e.target.value)}
+                  placeholder={`Client -> CDN/LB -> API Gateway -> Core Service -> [Primary DB + Redis Cache]\n                                       |\n                                       v\n                                Kafka Event Bus -> Async Workers -> DLQ`}
+                />
+              </div>
             </div>
           )}
 

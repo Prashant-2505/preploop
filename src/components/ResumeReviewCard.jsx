@@ -16,8 +16,9 @@ import {
   Upload,
   Wand2,
 } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, barTone, formatFriendlyAiError, verdictTone } from '../utils/api';
+import { analyzeJobDescriptionMatch, extractResumeHighlights } from '../utils/jdAndResume';
 import { extractPlainUrls, extractResumeText } from '../utils/resumeParser';
 import {
   buildResumePdfFilename,
@@ -90,6 +91,7 @@ export function ResumeReviewCard({
   llmConfig,
   isLiveAi,
   onOpenSettings,
+  onResumeContextChange,
 }) {
   const fileInputRef = useRef(null);
   const [expanded, setExpanded] = useState(true);
@@ -104,6 +106,8 @@ export function ResumeReviewCard({
   const [fileMeta, setFileMeta] = useState(null); // { fileName, pages, fileType }
   const [review, setReview] = useState(null);
   const [reviewedProfileKey, setReviewedProfileKey] = useState('');
+  const [showJd, setShowJd] = useState(false);
+  const [jdText, setJdText] = useState('');
 
   const [improving, setImproving] = useState(false);
   const [improved, setImproved] = useState(null);
@@ -112,6 +116,19 @@ export function ResumeReviewCard({
   const [improvedDirty, setImprovedDirty] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [copiedImproved, setCopiedImproved] = useState(false);
+
+  const jdMatch = useMemo(() => analyzeJobDescriptionMatch(jdText, resumeText), [jdText, resumeText]);
+  const resumeHighlights = useMemo(() => extractResumeHighlights(resumeText), [resumeText]);
+
+  useEffect(() => {
+    if (!onResumeContextChange) return;
+    onResumeContextChange({
+      resumeText,
+      highlights: resumeHighlights,
+      jdMatch,
+      jdText,
+    });
+  }, [resumeText, resumeHighlights, jdMatch, jdText, onResumeContextChange]);
 
   const liveStructured = useMemo(() => {
     if (!improved) return null;
@@ -453,6 +470,70 @@ export function ResumeReviewCard({
               </div>
             </div>
           )}
+
+          {/* Optional Target Job Description (JD) Match */}
+          <div style={{ marginTop: 10 }}>
+            <button
+              id="toggle-jd-matcher-btn"
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ fontSize: 12, padding: '4px 8px', color: 'var(--accent)' }}
+              onClick={() => setShowJd((v) => !v)}
+            >
+              {showJd ? '− Hide Target Job Description' : '+ Match Against a Target Job Description (Optional)'}
+              {jdMatch.hasJd && (
+                <span className="tag tag-accent" style={{ marginLeft: 8, fontSize: 11 }}>
+                  {jdMatch.matchPercent}% JD Match
+                </span>
+              )}
+            </button>
+
+            {showJd && (
+              <div className="field-card" style={{ marginTop: 8 }}>
+                <div className="field-head">
+                  <label htmlFor="jd-paste-textarea">Target Job Description</label>
+                  {jdMatch.hasJd && (
+                    <span className="tag tag-accent" style={{ fontSize: 11 }}>
+                      {jdMatch.matchedKeywords.length}/{jdMatch.totalKeywords} skills matched ({jdMatch.matchPercent}%)
+                    </span>
+                  )}
+                </div>
+                <textarea
+                  id="jd-paste-textarea"
+                  className="written-textarea"
+                  style={{ minHeight: 105, fontSize: 12.5 }}
+                  value={jdText}
+                  onChange={(e) => setJdText(e.target.value)}
+                  placeholder="Paste the job description here to see exact keyword match %, missing requirements, and tailor your Behavioral / HM mock round…"
+                />
+                {jdMatch.hasJd && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }}>
+                    {jdMatch.missingKeywords.length > 0 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, alignItems: 'center' }}>
+                        <span className="spec-label" style={{ marginRight: 4 }}>Missing from resume:</span>
+                        {jdMatch.missingKeywords.slice(0, 10).map((kw) => (
+                          <span key={kw} className="tag tag-diff-med" style={{ fontSize: 11 }}>{kw}</span>
+                        ))}
+                      </div>
+                    )}
+                    {jdMatch.matchedKeywords.length > 0 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, alignItems: 'center' }}>
+                        <span className="spec-label" style={{ marginRight: 4 }}>Matched:</span>
+                        {jdMatch.matchedKeywords.slice(0, 10).map((kw) => (
+                          <span key={kw} className="tag tag-accent" style={{ fontSize: 11 }}>{kw}</span>
+                        ))}
+                      </div>
+                    )}
+                    {jdMatch.suggestedFocus.length > 0 && (
+                      <div style={{ fontSize: 11.5, color: 'var(--ink-secondary)' }}>
+                        <strong>Interview focus detected:</strong> {jdMatch.suggestedFocus.join(' · ')}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
 
           {/* Action Row */}
           <div className="resume-action-row">

@@ -28,6 +28,7 @@ export function SetupView({
   onFetchCompanyLoop,
   fetchingLoop,
   loopError,
+  onResumeContextChange,
 }) {
   const role = getRoleById(config.roleId);
   const domain = getDomainById(config.domainId);
@@ -156,6 +157,7 @@ export function SetupView({
         llmConfig={llmConfig}
         isLiveAi={isLiveAi}
         onOpenSettings={onOpenSettings}
+        onResumeContextChange={onResumeContextChange}
       />
 
       <div className="setup-grid">

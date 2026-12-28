@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { barTone, verdictTone } from '../utils/api';
+import { AttemptDiffCard } from './AttemptDiffCard';
 
 function ScoreRing({ scoreOutOf10 = 0, label = '/ 10' }) {
   const clamped = Math.max(0, Math.min(10, Number(scoreOutOf10) || 0));
@@ -54,6 +55,9 @@ export function RoundEvaluation({
   onEditAndRerun,
   generatingFinal,
   onOpenSettings,
+  previousAttempts = [],
+  currentCode = '',
+  currentAnswer = '',
 }) {
   const [showRef, setShowRef] = useState(false);
   const isFallback = evaluation?.engine === 'rubric-fallback';
@@ -97,6 +101,15 @@ export function RoundEvaluation({
           </p>
         </div>
       </section>
+
+      {previousAttempts.length > 0 && (
+        <AttemptDiffCard
+          previousAttempts={previousAttempts}
+          currentScore={evaluation.overallScore}
+          currentCode={currentCode}
+          currentAnswer={currentAnswer}
+        />
+      )}
 
       {/* Weighted Rubric Breakdown */}
       <section className="eval-card">

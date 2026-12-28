@@ -1,20 +1,16 @@
 import { BarChart3, BookOpen, History, LayoutGrid, SlidersHorizontal } from 'lucide-react';
 import { onAuthStateChanged } from 'firebase/auth';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AuthButton } from './components/AuthButton';
-import { FinalScorecard } from './components/FinalScorecard';
-import { HistoryView } from './components/HistoryView';
 import { InterviewRoom } from './components/InterviewRoom';
-import { ProgressView } from './components/ProgressView';
-import { RoundBankView } from './components/RoundBankView';
 import { RoundEvaluation } from './components/RoundEvaluation';
-import { SettingsModal } from './components/SettingsModal';
 import { SetupView } from './components/SetupView';
 import { getDomainById, getRoleById, getTrackById, ROUND_TYPES } from './data/catalog';
 import { QUESTION_BANK, selectQuestionForRound } from './data/questionBank';
 import { auth, signInWithGoogle, signOutUser } from './firebase';
 import { api, formatFriendlyAiError, loadLlmConfig, saveLlmConfig } from './utils/api';
 import { detectProviderFromKey } from './utils/browserLlm';
+import { buildResumeBehavioralQuestion } from './utils/jdAndResume';
 import {
   deleteUserSession,
   saveUserProfile,
@@ -22,6 +18,19 @@ import {
   subscribeUserProfile,
   subscribeUserSessions,
 } from './utils/cloudStore';
+import {
+  loadStudyState,
+  markStudyItemReviewed,
+  recordQuestionOutcome,
+  removeStudyItem,
+  toggleBookmark,
+} from './utils/studyQueue';
+
+const FinalScorecard = lazy(() => import('./components/FinalScorecard').then((m) => ({ default: m.FinalScorecard })));
+const HistoryView = lazy(() => import('./components/HistoryView').then((m) => ({ default: m.HistoryView })));
+const ProgressView = lazy(() => import('./components/ProgressView').then((m) => ({ default: m.ProgressView })));
+const RoundBankView = lazy(() => import('./components/RoundBankView').then((m) => ({ default: m.RoundBankView })));
+const SettingsModal = lazy(() => import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })));
 
 function computeIsLiveAi(llmConfig, serverHealth) {
   if (!llmConfig || llmConfig.provider === 'demo') return false;
@@ -84,6 +93,20 @@ export default function App() {
   const [generatingFinal, setGeneratingFinal] = useState(false);
   const [globalError, setGlobalError] = useState('');
   const [bankAiError, setBankAiError] = useState('');
+  const [studyState, setStudyState] = useState(() => loadStudyState());
+  const [resumeContext, setResumeContext] = useState(null);
+
+  const handleToggleBookmark = useCallback((questionId) => {
+    setStudyState((prev) => toggleBookmark(prev, questionId));
+  }, []);
+
+  const handleMarkReviewed = useCallback((questionId) => {
+    setStudyState((prev) => markStudyItemReviewed(prev, questionId));
+  }, []);
+
+  const handleRemoveStudyItem = useCallback((questionId) => {
+    setStudyState((prev) => removeStudyItem(prev, questionId));
+  }, []);
 
   const draftSyncTimerRef = useRef(null);
   const profileSyncTimerRef = useRef(null);
@@ -320,8 +343,15 @@ export default function App() {
 
       for (let i = 0; i < selectedRounds.length; i += 1) {
         const r = selectedRounds[i];
+        const hasResume = Boolean(resumeContext?.resumeText && resumeContext.resumeText.trim().length >= 80);
         const question =
-          i === 0
+          r.type === 'behavioral' && hasResume
+            ? buildResumeBehavioralQuestion({
+                highlights: resumeContext.highlights,
+                role,
+                jdMatch: resumeContext.jdMatch,
+              })
+            : i === 0
             ? await buildQuestion({ role, domain, companyTrack, companyName, round: r, usedIds, usedTitles })
             : selectQuestionForRound({
                 roundType: r.type,
@@ -338,6 +368,7 @@ export default function App() {
           question,
           draft: null,
           followUpHistory: [],
+          previousAttempts: [],
           evaluation: null,
         });
       }
@@ -406,9 +437,30 @@ export default function App() {
 
   const handleRoundEvaluated = async (idx, { draft, followUpHistory, evaluation }) => {
     if (!activeSession) return;
-    const nextRounds = activeSession.rounds.map((r, i) =>
-      i === idx ? { ...r, draft, followUpHistory, evaluation } : r
-    );
+    const prevRound = activeSession.rounds[idx];
+    if (prevRound?.question) {
+      setStudyState((prev) =>
+        recordQuestionOutcome(prev, {
+          question: prevRound.question,
+          score: Number(evaluation?.overallScore ?? 0),
+        })
+      );
+    }
+    const nextRounds = activeSession.rounds.map((r, i) => {
+      if (i !== idx) return r;
+      const previousAttempts = Array.isArray(r.previousAttempts) ? [...r.previousAttempts] : [];
+      if (r.evaluation) {
+        previousAttempts.push({
+          overallScore: Number(r.evaluation.overallScore ?? 0),
+          verdict: r.evaluation.verdict || '',
+          code: r.draft?.code || '',
+          writtenAnswer: r.draft?.writtenAnswer || '',
+          language: r.draft?.language || 'javascript',
+          evaluatedAt: new Date().toISOString(),
+        });
+      }
+      return { ...r, draft, followUpHistory, previousAttempts: previousAttempts.slice(-5), evaluation };
+    });
     const updated = { ...activeSession, rounds: nextRounds, finalReport: null };
     await persistSession(updated);
     setRoundIndex(idx);
@@ -768,33 +820,48 @@ export default function App() {
           onFetchCompanyLoop={handleFetchCompanyLoop}
           fetchingLoop={fetchingLoop}
           loopError={loopError}
+          onResumeContextChange={setResumeContext}
         />
       )}
 
       {view === 'bank' && (
-        <RoundBankView
-          onPracticeQuestion={handlePracticeQuestion}
-          isLiveAi={isLiveAi}
-          onGenerateSingleAi={handleGenerateSingleAi}
-          generatingAi={starting}
-          aiError={bankAiError}
-          onDismissAiError={() => setBankAiError('')}
-        />
+        <Suspense fallback={<div className="page-shell" style={{ textAlign: 'center', color: 'var(--ink-tertiary)' }}>Loading question bank…</div>}>
+          <RoundBankView
+            onPracticeQuestion={handlePracticeQuestion}
+            isLiveAi={isLiveAi}
+            onGenerateSingleAi={handleGenerateSingleAi}
+            generatingAi={starting}
+            aiError={bankAiError}
+            onDismissAiError={() => setBankAiError('')}
+            bookmarks={studyState.bookmarks}
+            onToggleBookmark={handleToggleBookmark}
+          />
+        </Suspense>
       )}
 
       {view === 'progress' && (
-        <ProgressView
-          user={user}
-          signingIn={signingIn}
-          authError={authError}
-          fallbackUrl={authFallbackUrl}
-          sessions={sessions}
-          syncStatus={syncStatus}
-          onSignIn={handleSignIn}
-          onResume={handleResumeSession}
-          onViewReport={handleViewReport}
-          onStartNew={() => setView('setup')}
-        />
+        <Suspense fallback={<div className="page-shell" style={{ textAlign: 'center', color: 'var(--ink-tertiary)' }}>Loading progress…</div>}>
+          <ProgressView
+            user={user}
+            signingIn={signingIn}
+            authError={authError}
+            fallbackUrl={authFallbackUrl}
+            sessions={sessions}
+            syncStatus={syncStatus}
+            onSignIn={handleSignIn}
+            onResume={handleResumeSession}
+            onViewReport={handleViewReport}
+            onStartNew={() => setView('setup')}
+            studyState={studyState}
+            targetRole={getRoleById(setupConfig.roleId)}
+            onPracticeQuestionById={(qid) => {
+              const found = QUESTION_BANK.find((q) => q.id === qid);
+              if (found) handlePracticeQuestion(found);
+            }}
+            onMarkReviewed={handleMarkReviewed}
+            onRemoveStudyItem={handleRemoveStudyItem}
+          />
+        </Suspense>
       )}
 
       {view === 'interview' && activeSession && (
@@ -824,37 +891,48 @@ export default function App() {
           onEditAndRerun={() => setView('interview')}
           generatingFinal={generatingFinal}
           onOpenSettings={() => setSettingsOpen(true)}
+          previousAttempts={activeSession.rounds[roundIndex].previousAttempts || []}
+          currentCode={activeSession.rounds[roundIndex].draft?.code || ''}
+          currentAnswer={activeSession.rounds[roundIndex].draft?.writtenAnswer || ''}
         />
       )}
 
       {view === 'final' && activeSession?.finalReport && (
-        <FinalScorecard
-          session={activeSession}
-          onStartNew={() => setView('setup')}
-          onRetryWeakest={handleRetryWeakest}
-        />
+        <Suspense fallback={<div className="page-shell" style={{ textAlign: 'center', color: 'var(--ink-tertiary)' }}>Loading scorecard…</div>}>
+          <FinalScorecard
+            session={activeSession}
+            onStartNew={() => setView('setup')}
+            onRetryWeakest={handleRetryWeakest}
+          />
+        </Suspense>
       )}
 
       {view === 'history' && (
-        <HistoryView
-          sessions={sessions}
-          user={user}
-          signingIn={signingIn}
-          onSignIn={handleSignIn}
-          onResume={handleResumeSession}
-          onViewReport={handleViewReport}
-          onDelete={handleDeleteSession}
-          onStartNew={() => setView('setup')}
-        />
+        <Suspense fallback={<div className="page-shell" style={{ textAlign: 'center', color: 'var(--ink-tertiary)' }}>Loading history…</div>}>
+          <HistoryView
+            sessions={sessions}
+            user={user}
+            signingIn={signingIn}
+            onSignIn={handleSignIn}
+            onResume={handleResumeSession}
+            onViewReport={handleViewReport}
+            onDelete={handleDeleteSession}
+            onStartNew={() => setView('setup')}
+          />
+        </Suspense>
       )}
 
-      <SettingsModal
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        llmConfig={llmConfig}
-        onSave={handleSaveLlmConfig}
-        serverHealth={serverHealth}
-      />
+      {settingsOpen && (
+        <Suspense fallback={null}>
+          <SettingsModal
+            open={settingsOpen}
+            onClose={() => setSettingsOpen(false)}
+            llmConfig={llmConfig}
+            onSave={handleSaveLlmConfig}
+            serverHealth={serverHealth}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
