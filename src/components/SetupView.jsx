@@ -310,7 +310,7 @@ export function SetupView({
               >
                 {fetchingLoop ? (
                   <>
-                    <span className="spinner" style={{ borderColor: 'rgba(255,255,255,0.22)', borderTopColor: 'var(--ink-primary)' }} />
+                    <span className="spinner" style={{ borderColor: 'rgba(0,0,0,0.2)', borderTopColor: 'var(--ink-primary)' }} />
                     Searching...
                   </>
                 ) : (

@@ -703,7 +703,7 @@ export function InterviewRoom({
                   >
                     {checkingApproach ? (
                       <>
-                        <span className="spinner" style={{ borderColor: 'rgba(255,255,255,0.22)', borderTopColor: 'var(--ink-primary)' }} />
+                        <span className="spinner" style={{ borderColor: 'rgba(0,0,0,0.2)', borderTopColor: 'var(--ink-primary)' }} />
                         Checking...
                       </>
                     ) : (
@@ -846,7 +846,7 @@ export function InterviewRoom({
                   >
                     {runningTests ? (
                       <>
-                        <span className="spinner" style={{ borderColor: 'rgba(255,255,255,0.22)', borderTopColor: 'var(--ink-primary)' }} />
+                        <span className="spinner" style={{ borderColor: 'rgba(0,0,0,0.2)', borderTopColor: 'var(--ink-primary)' }} />
                         Running...
                       </>
                     ) : (
@@ -956,7 +956,7 @@ export function InterviewRoom({
               <textarea
                 id="followup-reply-box"
                 className="written-textarea"
-                style={{ minHeight: 100, background: 'var(--bg-canvas)' }}
+                style={{ minHeight: 100, background: '#fff' }}
                 value={followUpReply}
                 onChange={(e) => setFollowUpReply(e.target.value)}
                 placeholder="Address the interviewer's probe directly with specifics, edge cases, or concrete trade-offs..."
@@ -999,7 +999,7 @@ export function InterviewRoom({
               >
                 {loadingFollowUp ? (
                   <>
-                    <span className="spinner" style={{ borderColor: 'rgba(255,255,255,0.22)', borderTopColor: 'var(--ink-primary)' }} />
+                    <span className="spinner" style={{ borderColor: 'rgba(0,0,0,0.2)', borderTopColor: 'var(--ink-primary)' }} />
                     Reviewing...
                   </>
                 ) : (

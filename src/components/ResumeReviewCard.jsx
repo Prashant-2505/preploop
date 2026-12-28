@@ -381,7 +381,7 @@ export function ResumeReviewCard({
               />
               {parsing ? (
                 <div className="resume-drop-content">
-                  <span className="spinner" style={{ borderColor: 'rgba(255,255,255,0.22)', borderTopColor: 'var(--accent)' }} />
+                  <span className="spinner" style={{ borderColor: 'rgba(0,0,0,0.2)', borderTopColor: 'var(--accent)' }} />
                   <strong>Extracting text from your resume...</strong>
                 </div>
               ) : fileMeta ? (
@@ -483,7 +483,7 @@ export function ResumeReviewCard({
               >
                 {improving ? (
                   <>
-                    <span className="spinner" style={{ borderColor: 'rgba(255,255,255,0.22)', borderTopColor: 'var(--accent)' }} />
+                    <span className="spinner" style={{ borderColor: 'rgba(0,0,0,0.2)', borderTopColor: 'var(--accent)' }} />
                     Improving...
                   </>
                 ) : (

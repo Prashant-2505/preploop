@@ -93,7 +93,7 @@ function ScoreTrendChart({ completedSessions }) {
 
         {coords.map((c) => (
           <g key={c.id}>
-            <circle cx={c.x} cy={c.y} r="4.5" fill="#22d3ee" stroke="#ffffff" strokeWidth="2" />
+            <circle cx={c.x} cy={c.y} r="4.5" fill="#0f766e" stroke="#ffffff" strokeWidth="2" />
             <text x={c.x} y={c.y - 10} textAnchor="middle" fontSize="10.5" fontWeight="600" fill="#161614" fontFamily="JetBrains Mono, monospace">
               {Math.round(c.score)}
             </text>
