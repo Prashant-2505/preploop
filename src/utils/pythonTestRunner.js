@@ -96,6 +96,28 @@ _cases = [
 ]
 `,
   },
+  'src-tuf-koko-bananas': {
+    label: 'min_eating_speed(piles, h)',
+    runner: `
+if 'min_eating_speed' not in globals():
+    raise RuntimeError('Define function min_eating_speed(piles, h)')
+_cases = [
+    {'name': 'Standard case', 'input': '[3,6,7,11], h=8', 'expected': 4, 'actual': min_eating_speed([3, 6, 7, 11], 8)},
+    {'name': 'Tight deadline', 'input': '[30,11,23,4,20], h=5', 'expected': 30, 'actual': min_eating_speed([30, 11, 23, 4, 20], 5)},
+]
+`,
+  },
+  'src-ib-gas-station': {
+    label: 'can_complete_circuit(gas, cost)',
+    runner: `
+if 'can_complete_circuit' not in globals():
+    raise RuntimeError('Define function can_complete_circuit(gas, cost)')
+_cases = [
+    {'name': 'Valid loop', 'input': '[1,2,3,4,5], [3,4,5,1,2]', 'expected': 3, 'actual': can_complete_circuit([1, 2, 3, 4, 5], [3, 4, 5, 1, 2])},
+    {'name': 'Impossible loop', 'input': '[2,3,4], [3,4,3]', 'expected': -1, 'actual': can_complete_circuit([2, 3, 4], [3, 4, 3])},
+]
+`,
+  },
 };
 
 let pyodidePromise = null;

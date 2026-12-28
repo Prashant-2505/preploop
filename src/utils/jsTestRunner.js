@@ -193,6 +193,28 @@ export const TEST_SUITES = {
       ];
     `,
   },
+  'src-tuf-koko-bananas': {
+    label: 'minEatingSpeed(piles, h)',
+    runner: `
+      if (typeof minEatingSpeed !== 'function') throw new Error('Define function minEatingSpeed(piles, h)');
+      return [
+        { name: 'Standard case', input: '[3,6,7,11], h=8', expected: 4, actual: minEatingSpeed([3, 6, 7, 11], 8) },
+        { name: 'Tight deadline', input: '[30,11,23,4,20], h=5', expected: 30, actual: minEatingSpeed([30, 11, 23, 4, 20], 5) },
+        { name: 'Relaxed deadline', input: '[30,11,23,4,20], h=6', expected: 23, actual: minEatingSpeed([30, 11, 23, 4, 20], 6) },
+      ];
+    `,
+  },
+  'src-ib-gas-station': {
+    label: 'canCompleteCircuit(gas, cost)',
+    runner: `
+      if (typeof canCompleteCircuit !== 'function') throw new Error('Define function canCompleteCircuit(gas, cost)');
+      return [
+        { name: 'Valid loop', input: '[1,2,3,4,5], [3,4,5,1,2]', expected: 3, actual: canCompleteCircuit([1, 2, 3, 4, 5], [3, 4, 5, 1, 2]) },
+        { name: 'Impossible loop', input: '[2,3,4], [3,4,3]', expected: -1, actual: canCompleteCircuit([2, 3, 4], [3, 4, 3]) },
+        { name: 'Single station', input: '[5], [4]', expected: 0, actual: canCompleteCircuit([5], [4]) },
+      ];
+    `,
+  },
 };
 
 export function hasRunnableTests(questionId) {

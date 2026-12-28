@@ -142,9 +142,10 @@ export function SetupView({
         </h1>
         <p className="hero-subtitle">
           Target a specific company or hiring style using real interview patterns reported across
-          <strong> LeetCode Discuss</strong>, <strong>GeeksforGeeks</strong>, and{' '}
-          <strong>Coding Ninjas / Code360</strong> — answer via text, code, or voice dictation with
-          live AI judging.
+          <strong> LeetCode Discuss</strong>, <strong>GeeksforGeeks</strong>,{' '}
+          <strong>AmbitionBox</strong>, <strong>TeamBlind</strong>,{' '}
+          <strong>Reddit</strong>, <strong>WorkAt.Tech</strong> &amp; more — answer via text,
+          code, or voice dictation with live AI judging.
         </p>
       </header>
 
@@ -290,8 +291,8 @@ export function SetupView({
             </div>
             <p style={{ fontSize: 12.5, color: 'var(--ink-secondary)' }}>
               Pick a company with pre-loaded 2025–2026 community reports or type any company name to
-              have Live AI search <strong>LeetCode Discuss</strong>, <strong>GeeksforGeeks</strong> &amp;{' '}
-              <strong>Coding Ninjas / Code360</strong> for its reported rounds.
+              have Live AI search <strong>LeetCode Discuss</strong>, <strong>GeeksforGeeks</strong>,{' '}
+              <strong>AmbitionBox</strong>, <strong>TeamBlind</strong>, <strong>Reddit</strong> &amp; more for its reported rounds.
             </p>
             <div className="company-input-row">
               <input
@@ -485,7 +486,7 @@ export function SetupView({
       <section className="capability-strip" aria-label="Platform modes">
         <div className="capability-item">
           <strong>Real Community-Reported Loops</strong>
-          <span>Grounded in 2025–2026 experiences shared on LeetCode Discuss, GeeksforGeeks &amp; Coding Ninjas / Code360.</span>
+          <span>Grounded in 2025–2026 experiences across 13 platforms (LeetCode Discuss, GFG, AmbitionBox, Code360, Striver, TeamBlind, Reddit, WorkAt.Tech &amp; more).</span>
         </div>
         <div className="capability-item">
           <strong>Dynamic Follow-Up Probes</strong>

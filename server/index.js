@@ -83,7 +83,8 @@ app.post('/api/interview/generate-loop', async (req, res) => {
 
   try {
     const targetLabel = companyName?.trim() || companyTrack?.label || 'Top Product Tech Company';
-    const systemPrompt = `You are a Staff Engineer and Recruiting Researcher. Search recent publicly reported candidate interview experiences from LeetCode Discuss, GeeksforGeeks, Coding Ninjas / Naukri Code360, Glassdoor, and TeamBlind for 2025–2026.
+    const allSourcesList = 'LeetCode Discuss, GeeksforGeeks, Coding Ninjas / Naukri Code360, AmbitionBox, TakeUForward (Striver), InterviewBit, WorkAt.Tech, Glassdoor, TeamBlind, Reddit (r/developersIndia / r/cscareerquestions), HelloInterview / ByteByteGo, GreatFrontEnd / BigFrontEnd, and Medium';
+    const systemPrompt = `You are a Staff Engineer and Recruiting Researcher. Search recent publicly reported candidate interview experiences from ${allSourcesList} for 2025–2026.
 Return STRICT JSON matching this schema exactly:
 {
   "company": "${targetLabel}",
@@ -99,7 +100,7 @@ Return STRICT JSON matching this schema exactly:
     }
   ],
   "sources": [
-    { "platform": "LeetCode Discuss | GeeksforGeeks | Coding Ninjas / Code360 | Glassdoor", "label": "Short title", "url": "https://..." }
+    { "platform": "LeetCode Discuss | GeeksforGeeks | Coding Ninjas / Code360 | AmbitionBox | TakeUForward (Striver) | InterviewBit | WorkAt.Tech | Glassdoor | TeamBlind | Reddit / r/developersIndia | HelloInterview / ByteByteGo | GreatFrontEnd / BigFrontEnd | Medium", "label": "Short title", "url": "https://..." }
   ]
 }
 Provide 3 to 5 rounds matching the role level (${role?.label}, ${yoe} YoE) and domain (${domain?.label}).${['sde1', 'sde2', 'sde3'].includes(role?.id) ? ' MUST include at least one High-Level Design (system_design) round because HLD is mandatory for SDE-1, SDE-2, and SDE-3.' : ''} Never invent fake URLs — leave url empty string if you don't have a verified URL.`;
@@ -110,7 +111,7 @@ Provide 3 to 5 rounds matching the role level (${role?.label}, ${yoe} YoE) and d
 - Role: ${role?.label} (${yoe} years experience)
 - Domain: ${domain?.label} (${domain?.tagline})
 
-Search LeetCode Discuss, GeeksforGeeks interview experiences, and Coding Ninjas / Naukri Code360 for recent 2025–2026 reports.`;
+Search across ${allSourcesList} for recent 2025–2026 reports.`;
 
     const { data, groundingSources, usedWebSearch } = await callLLMJson({
       config,
@@ -176,7 +177,8 @@ app.post('/api/interview/generate-question', async (req, res) => {
 
   try {
     const targetCompany = companyName?.trim() || '';
-    const systemPrompt = `You are a Staff Software Engineer designing realistic mock interview questions modeled on ACTUAL recently reported 2025–2026 interview experiences from LeetCode Discuss, GeeksforGeeks, Coding Ninjas / Naukri Code360, Glassdoor, and TeamBlind.
+    const allSourcesList = 'LeetCode Discuss, GeeksforGeeks, Coding Ninjas / Naukri Code360, AmbitionBox, TakeUForward (Striver), InterviewBit, WorkAt.Tech, Glassdoor, TeamBlind, Reddit (r/developersIndia / r/cscareerquestions), HelloInterview / ByteByteGo, GreatFrontEnd / BigFrontEnd, and Medium';
+    const systemPrompt = `You are a Staff Software Engineer designing realistic mock interview questions modeled on ACTUAL recently reported 2025–2026 interview experiences from ${allSourcesList}.
 Paraphrase and write a complete, crisp, ready-to-solve prompt inspired by real reported questions (never copy huge walls of copyrighted text verbatim).
 Return STRICT JSON matching this schema exactly:
 {
@@ -187,7 +189,7 @@ Return STRICT JSON matching this schema exactly:
   "recency": "2025–2026 Reported Pattern",
   "reportedCompany": "${targetCompany || companyTrack?.label}",
   "askedInCompanies": ["Company1", "Company2"],
-  "sourcePlatform": "LeetCode Discuss | GeeksforGeeks | Coding Ninjas / Code360 | Community Report",
+  "sourcePlatform": "LeetCode Discuss | GeeksforGeeks | Coding Ninjas / Code360 | AmbitionBox | TakeUForward (Striver) | InterviewBit | WorkAt.Tech | Glassdoor | TeamBlind | Reddit / r/developersIndia | HelloInterview / ByteByteGo | GreatFrontEnd / BigFrontEnd | Medium",
   "sourceNote": "1 concise sentence describing which recent interview pattern/report inspired this prompt",
   "companiesHint": "Relevant companies matching the chosen style track",
   "tags": ["Tag1", "Tag2", "Tag3"],
@@ -201,7 +203,7 @@ Return STRICT JSON matching this schema exactly:
   "expectedKeywords": ["kw1", "kw2", "kw3", "kw4", "kw5"]
 }`;
 
-    const userPrompt = `Search recent real reported interview questions from LeetCode Discuss, GeeksforGeeks, and Coding Ninjas / Code360, then craft ONE complete interview question for:
+    const userPrompt = `Search recent real reported interview questions from ${allSourcesList}, then craft ONE complete interview question for:
 - Target Company: ${targetCompany || `Any company in ${companyTrack?.label} (${companyTrack?.examples})`}
 - Target Role: ${role?.label} (${yoe} years experience)
 - Domain Track: ${domain?.label} (${domain?.tagline})

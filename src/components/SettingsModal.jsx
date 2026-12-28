@@ -200,7 +200,7 @@ export function SettingsModal({ open, onClose, llmConfig, onSave, serverHealth }
               Pull Real Reported Rounds &amp; Questions via AI
             </div>
             <div style={{ fontSize: 12, color: 'var(--ink-tertiary)' }}>
-              Uses AI (+ live Google Search grounding on Gemini) to synthesize recent LeetCode Discuss, GeeksforGeeks &amp; Coding Ninjas / Code360 reports.
+              Uses AI (+ live Google Search grounding on Gemini) to synthesize reports from LeetCode Discuss, GeeksforGeeks, AmbitionBox, Code360, Striver/TUF, WorkAt.Tech, Glassdoor, TeamBlind, Reddit, HelloInterview &amp; GreatFrontEnd.
             </div>
           </div>
           <button

@@ -202,8 +202,16 @@ function extractGeminiGroundingSources(data) {
       if (lower.includes('leetcode')) platform = 'LeetCode Discuss';
       else if (lower.includes('geeksforgeeks') || lower.includes('gfg')) platform = 'GeeksforGeeks';
       else if (lower.includes('code360') || lower.includes('codingninjas')) platform = 'Coding Ninjas / Code360';
+      else if (lower.includes('ambitionbox')) platform = 'AmbitionBox';
+      else if (lower.includes('takeuforward') || lower.includes('striver')) platform = 'TakeUForward (Striver)';
+      else if (lower.includes('interviewbit')) platform = 'InterviewBit';
+      else if (lower.includes('workat.tech') || lower.includes('workattech')) platform = 'WorkAt.Tech';
       else if (lower.includes('glassdoor')) platform = 'Glassdoor';
       else if (lower.includes('blind') || lower.includes('teamblind')) platform = 'TeamBlind';
+      else if (lower.includes('reddit')) platform = 'Reddit / r/developersIndia';
+      else if (lower.includes('hellointerview') || lower.includes('bytebytego')) platform = 'HelloInterview / ByteByteGo';
+      else if (lower.includes('greatfrontend') || lower.includes('bigfrontend') || lower.includes('bfe.dev')) platform = 'GreatFrontEnd / BigFrontEnd';
+      else if (lower.includes('prepinsta')) platform = 'PrepInsta';
       else if (lower.includes('medium')) platform = 'Medium';
       sources.push({ platform, label: title || uri, url: uri });
     }

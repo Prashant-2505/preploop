@@ -5,6 +5,7 @@
  */
 
 import { EXTRA_QUESTIONS } from './questionBankExtra.js';
+import { SOURCE_EXPANSION_QUESTIONS } from './questionBankSources.js';
 
 export const QUESTION_BANK = [
   // ================= DSA & PROBLEM SOLVING =================
@@ -1825,8 +1826,8 @@ export const ROUND_BANK_CATEGORIES = [
   { id: 'behavioral', label: 'Behavioral / HM' },
 ];
 
-// Merge extended curated bank (total 50 real-reported questions)
-QUESTION_BANK.push(...EXTRA_QUESTIONS);
+// Merge extended curated banks (total 64 real-reported questions across 12 platforms)
+QUESTION_BANK.push(...EXTRA_QUESTIONS, ...SOURCE_EXPANSION_QUESTIONS);
 
 // Enrich every question once on load so all views have guaranteed tags & source links
 QUESTION_BANK.forEach((q) => {

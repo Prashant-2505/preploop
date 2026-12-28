@@ -6,6 +6,7 @@ import {
   QUESTION_BANK,
   ROUND_BANK_CATEGORIES,
 } from '../data/questionBank';
+import { INTERVIEW_SOURCES } from '../data/sources';
 
 export function RoundBankView({
   onPracticeQuestion,
@@ -73,9 +74,9 @@ export function RoundBankView({
           Jump straight into <strong>DSA</strong>, <strong>Machine Coding</strong>,{' '}
           <strong>Low-Level Design (LLD)</strong>, <strong>High-Level Design (HLD)</strong>,{' '}
           <strong>Practical Coding</strong>, <strong>Domain Deep-Dives</strong>, or{' '}
-          <strong>Behavioral / HM</strong> — every prompt tagged with the companies that asked it
-          and where candidates reported it (<strong>LeetCode Discuss</strong>,{' '}
-          <strong>GeeksforGeeks</strong>, <strong>Coding Ninjas / Code360</strong>).
+          <strong>Behavioral / HM</strong> — curated from <strong>12 real-reported platforms</strong>{' '}
+          (LeetCode Discuss, GFG, Code360, AmbitionBox, Striver/TUF, InterviewBit, WorkAt.Tech,
+          Glassdoor, TeamBlind, Reddit, HelloInterview &amp; GreatFrontEnd).
         </p>
       </header>
 
@@ -131,7 +132,7 @@ export function RoundBankView({
           onChange={(e) => setSourceFilter(e.target.value)}
           aria-label="Filter by source platform"
         >
-          <option value="all">All Sources</option>
+          <option value="all">All Sources ({allSources.length})</option>
           {allSources.map((s) => (
             <option key={s} value={s}>{s}</option>
           ))}
@@ -149,6 +150,50 @@ export function RoundBankView({
           <option value="medium">Medium</option>
           <option value="hard">Hard</option>
         </select>
+      </div>
+
+      {/* Live Source Explorer Strip */}
+      <div
+        id="live-sources-strip"
+        style={{
+          marginTop: 12,
+          padding: '10px 12px',
+          borderRadius: 'var(--radius-sm)',
+          background: 'var(--bg-subtle)',
+          border: '1px solid var(--border-subtle)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 7,
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+          <span className="spec-label" style={{ margin: 0 }}>
+            Browse Live Reports ({INTERVIEW_SOURCES.length} Sources)
+            {companyFilter !== 'all' ? ` · Filtered for "${companyFilter}"` : search.trim() ? ` · Filtered for "${search.trim()}"` : ''}
+          </span>
+          <span style={{ fontSize: 11, color: 'var(--ink-tertiary)' }}>
+            Select a company or search term above to pre-fill every platform link
+          </span>
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          {INTERVIEW_SOURCES.map((src) => {
+            const query = companyFilter !== 'all' ? companyFilter : search.trim();
+            return (
+              <a
+                key={src.id}
+                href={src.buildSearchUrl(query)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="source-chip"
+                title={`${src.platform} — ${src.bestFor} (${src.region})`}
+                style={{ textDecoration: 'none' }}
+              >
+                {src.shortLabel}
+                <ExternalLink size={10} />
+              </a>
+            );
+          })}
+        </div>
       </div>
 
       {/* Results Header + Live AI Fetch */}

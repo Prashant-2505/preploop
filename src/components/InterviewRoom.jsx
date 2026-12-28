@@ -1263,7 +1263,7 @@ export function InterviewRoom({
                   Switch Question (No Answer Required)
                 </h2>
                 <p style={{ fontSize: 12.5, color: 'var(--ink-secondary)', marginTop: 3 }}>
-                  Pick any real reported question from LeetCode Discuss, GeeksforGeeks, or Coding Ninjas / Code360 to swap straight into this round.
+                  Pick any real reported question across 12 platforms (LeetCode Discuss, GFG, AmbitionBox, TeamBlind, Reddit, WorkAt.Tech, HelloInterview &amp; more) to swap straight into this round.
                 </p>
               </div>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSwitcherOpen(false)} aria-label="Close switcher">

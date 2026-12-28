@@ -175,8 +175,16 @@ function extractGeminiGroundingSources(data) {
       if (lower.includes('leetcode')) platform = 'LeetCode Discuss';
       else if (lower.includes('geeksforgeeks') || lower.includes('gfg')) platform = 'GeeksforGeeks';
       else if (lower.includes('code360') || lower.includes('codingninjas')) platform = 'Coding Ninjas / Code360';
+      else if (lower.includes('ambitionbox')) platform = 'AmbitionBox';
+      else if (lower.includes('takeuforward') || lower.includes('striver')) platform = 'TakeUForward (Striver)';
+      else if (lower.includes('interviewbit')) platform = 'InterviewBit';
+      else if (lower.includes('workat.tech') || lower.includes('workattech')) platform = 'WorkAt.Tech';
       else if (lower.includes('glassdoor')) platform = 'Glassdoor';
       else if (lower.includes('blind') || lower.includes('teamblind')) platform = 'TeamBlind';
+      else if (lower.includes('reddit')) platform = 'Reddit / r/developersIndia';
+      else if (lower.includes('hellointerview') || lower.includes('bytebytego')) platform = 'HelloInterview / ByteByteGo';
+      else if (lower.includes('greatfrontend') || lower.includes('bigfrontend') || lower.includes('bfe.dev')) platform = 'GreatFrontEnd / BigFrontEnd';
+      else if (lower.includes('prepinsta')) platform = 'PrepInsta';
       else if (lower.includes('medium')) platform = 'Medium';
       sources.push({ platform, label: title || uri, url: uri });
     }
@@ -466,8 +474,9 @@ export async function browserTestLlm(llmConfig) {
 export async function browserGenerateLoop({ role, yoe, domain, companyTrack, companyName, llmConfig }) {
   const targetLabel = companyName?.trim() || companyTrack?.label || 'Top Product Tech Company';
   const isHldReq = ['sde1', 'sde2', 'sde3'].includes(role?.id);
+  const allSourcesList = 'LeetCode Discuss, GeeksforGeeks, Coding Ninjas / Naukri Code360, AmbitionBox, TakeUForward (Striver), InterviewBit, WorkAt.Tech, Glassdoor, TeamBlind, Reddit (r/developersIndia / r/cscareerquestions), HelloInterview / ByteByteGo, GreatFrontEnd / BigFrontEnd, and Medium';
 
-  const systemPrompt = `You are a Staff Engineer and Recruiting Researcher. Search recent publicly reported candidate interview experiences from LeetCode Discuss, GeeksforGeeks, Coding Ninjas / Naukri Code360, Glassdoor, and TeamBlind for 2025–2026.
+  const systemPrompt = `You are a Staff Engineer and Recruiting Researcher. Search recent publicly reported candidate interview experiences from ${allSourcesList} for 2025–2026.
 Return STRICT JSON matching this schema exactly:
 {
   "company": "${targetLabel}",
@@ -483,7 +492,7 @@ Return STRICT JSON matching this schema exactly:
     }
   ],
   "sources": [
-    { "platform": "LeetCode Discuss | GeeksforGeeks | Coding Ninjas / Code360 | Glassdoor", "label": "Short title", "url": "https://..." }
+    { "platform": "LeetCode Discuss | GeeksforGeeks | Coding Ninjas / Code360 | AmbitionBox | TakeUForward (Striver) | InterviewBit | WorkAt.Tech | Glassdoor | TeamBlind | Reddit / r/developersIndia | HelloInterview / ByteByteGo | GreatFrontEnd / BigFrontEnd | Medium", "label": "Short title", "url": "https://..." }
   ]
 }
 Provide 3 to 5 rounds matching ${role?.label} (${yoe} YoE) and domain (${domain?.label}).${isHldReq ? ' MUST include at least one High-Level Design (system_design) round because HLD is included in every SDE-1 to SDE-3 loop.' : ''} Never invent fake URLs — leave url empty if unverified.`;
@@ -493,7 +502,7 @@ Provide 3 to 5 rounds matching ${role?.label} (${yoe} YoE) and domain (${domain?
 - Style Track: ${companyTrack?.label} (${companyTrack?.examples})
 - Role: ${role?.label} (${yoe} years experience)
 - Domain: ${domain?.label} (${domain?.tagline})
-Search LeetCode Discuss, GeeksforGeeks, and Coding Ninjas / Naukri Code360 for recent 2025–2026 reports.`;
+Search across ${allSourcesList} for recent 2025–2026 reports.`;
 
   const { data, provider, model, groundingSources, usedWebSearch } = await callBrowserLLMJson({
     llmConfig,
@@ -541,7 +550,8 @@ Search LeetCode Discuss, GeeksforGeeks, and Coding Ninjas / Naukri Code360 for r
 
 export async function browserGenerateQuestion({ role, yoe, domain, companyTrack, companyName, round, usedTitles = [], llmConfig }) {
   const targetCompany = companyName?.trim() || '';
-  const systemPrompt = `You are a Staff Software Engineer designing realistic mock interview questions modeled on ACTUAL recently reported 2025–2026 interview experiences from LeetCode Discuss, GeeksforGeeks, Coding Ninjas / Naukri Code360, Glassdoor, and TeamBlind.
+  const allSourcesList = 'LeetCode Discuss, GeeksforGeeks, Coding Ninjas / Naukri Code360, AmbitionBox, TakeUForward (Striver), InterviewBit, WorkAt.Tech, Glassdoor, TeamBlind, Reddit (r/developersIndia / r/cscareerquestions), HelloInterview / ByteByteGo, GreatFrontEnd / BigFrontEnd, and Medium';
+  const systemPrompt = `You are a Staff Software Engineer designing realistic mock interview questions modeled on ACTUAL recently reported 2025–2026 interview experiences from ${allSourcesList}.
 Return STRICT JSON matching this schema exactly:
 {
   "id": "string-slug",
@@ -551,7 +561,7 @@ Return STRICT JSON matching this schema exactly:
   "recency": "2025–2026 Reported Pattern",
   "reportedCompany": "${targetCompany || companyTrack?.label}",
   "askedInCompanies": ["Company1", "Company2"],
-  "sourcePlatform": "LeetCode Discuss | GeeksforGeeks | Coding Ninjas / Code360 | Community Report",
+  "sourcePlatform": "LeetCode Discuss | GeeksforGeeks | Coding Ninjas / Code360 | AmbitionBox | TakeUForward (Striver) | InterviewBit | WorkAt.Tech | Glassdoor | TeamBlind | Reddit / r/developersIndia | HelloInterview / ByteByteGo | GreatFrontEnd / BigFrontEnd | Medium",
   "sourceNote": "1 concise sentence describing which recent interview pattern/report inspired this prompt",
   "companiesHint": "Relevant companies matching the chosen style track",
   "tags": ["Tag1", "Tag2", "Tag3"],
@@ -565,7 +575,7 @@ Return STRICT JSON matching this schema exactly:
   "expectedKeywords": ["kw1", "kw2", "kw3", "kw4", "kw5"]
 }`;
 
-  const userPrompt = `Craft ONE complete interview question based on recent LeetCode Discuss, GeeksforGeeks, and Coding Ninjas / Code360 reports for:
+  const userPrompt = `Craft ONE complete interview question based on recent reports from ${allSourcesList} for:
 - Target Company: ${targetCompany || `Any company in ${companyTrack?.label} (${companyTrack?.examples})`}
 - Target Role: ${role?.label} (${yoe} years experience)
 - Domain Track: ${domain?.label} (${domain?.tagline})
