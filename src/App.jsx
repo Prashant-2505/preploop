@@ -1,9 +1,10 @@
-import { BarChart3, BookOpen, History, LayoutGrid, SlidersHorizontal } from 'lucide-react';
+import { BarChart3, BookOpen, History, LayoutGrid, Orbit, SlidersHorizontal } from 'lucide-react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AuthButton } from './components/AuthButton';
 import { FinalScorecard } from './components/FinalScorecard';
 import { HistoryView } from './components/HistoryView';
+import { HyperBackground } from './components/HyperBackground';
 import { InterviewRoom } from './components/InterviewRoom';
 import { ProgressView } from './components/ProgressView';
 import { RoundBankView } from './components/RoundBankView';
@@ -21,6 +22,7 @@ import {
   subscribeUserProfile,
   subscribeUserSessions,
 } from './utils/cloudStore';
+import { initHoloTilt } from './utils/holoTilt';
 
 function computeIsLiveAi(llmConfig, serverHealth) {
   if (!llmConfig || llmConfig.provider === 'demo') return false;
@@ -58,6 +60,24 @@ export default function App() {
   const [llmConfig, setLlmConfig] = useState(() => loadLlmConfig());
   const [serverHealth, setServerHealth] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [fxEnabled, setFxEnabled] = useState(() => {
+    try {
+      const saved = localStorage.getItem('preploop_4d_fx');
+      return saved === null ? true : saved === '1';
+    } catch {
+      return true;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('preploop_4d_fx', fxEnabled ? '1' : '0');
+    } catch {
+      // ignore
+    }
+    if (!fxEnabled) return undefined;
+    return initHoloTilt();
+  }, [fxEnabled]);
 
   const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
@@ -655,7 +675,9 @@ export default function App() {
   const activeTrack = activeSession ? getTrackById(activeSession.companyTrackId) : getTrackById(setupConfig.companyTrackId);
 
   return (
-    <div>
+    <div className={`hyper-app-root ${fxEnabled ? 'fx-on' : 'fx-calm'}`}>
+      <HyperBackground enabled={fxEnabled} />
+      <div className="hyper-app-stage">
       {/* Sticky Editorial Topbar */}
       <header className="topbar">
         <button type="button" className="brand-btn" onClick={() => setView('setup')}>
@@ -700,6 +722,17 @@ export default function App() {
           >
             <History size={14} />
             History{sessions.length > 0 ? ` (${sessions.length})` : ''}
+          </button>
+          <button
+            id="toggle-4d-fx-btn"
+            type="button"
+            className={`fx-toggle-btn ${fxEnabled ? 'active' : ''}`}
+            onClick={() => setFxEnabled((v) => !v)}
+            title={fxEnabled ? 'Pause 4D motion & 3D tilt (Calm Focus)' : 'Enable 4D tesseract & 3D tilt FX'}
+            aria-pressed={fxEnabled}
+          >
+            <Orbit size={13} />
+            <span>4D FX</span>
           </button>
           <button
             id="open-ai-settings-btn"
@@ -844,6 +877,7 @@ export default function App() {
         onSave={handleSaveLlmConfig}
         serverHealth={serverHealth}
       />
+      </div>
     </div>
   );
 }
