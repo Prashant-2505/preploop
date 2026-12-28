@@ -36,37 +36,37 @@ const TEMPLATES = {
   notifications: {
     label: 'Notification Platform',
     nodes: [
-      { id: 'n1', type: 'client', label: 'Producer Apps', x: 24, y: 122 },
-      { id: 'n2', type: 'gateway', label: 'API Gateway', x: 166, y: 122 },
-      { id: 'n3', type: 'queue', label: 'Priority Kafka', x: 314, y: 122 },
-      { id: 'n4', type: 'worker', label: 'Push/SMS Worker', x: 466, y: 58 },
-      { id: 'n5', type: 'cache', label: 'Dedup Redis', x: 466, y: 186 },
+      { id: 'n1', type: 'client', label: 'Producer Apps', x: 16, y: 122 },
+      { id: 'n2', type: 'gateway', label: 'API Gateway', x: 170, y: 122 },
+      { id: 'n3', type: 'queue', label: 'Priority Kafka', x: 326, y: 122 },
+      { id: 'n4', type: 'worker', label: 'Push/SMS Worker', x: 472, y: 46 },
+      { id: 'n5', type: 'cache', label: 'Dedup Redis', x: 472, y: 196 },
       { id: 'n6', type: 'nosql', label: 'Delivery Logs', x: 594, y: 122 },
     ],
     edges: [
       { id: 'e1', from: 'n1', to: 'n2', label: 'gRPC' },
-      { id: 'e2', from: 'n2', to: 'n3', label: 'publish' },
-      { id: 'e3', from: 'n3', to: 'n4', label: 'consume' },
-      { id: 'e4', from: 'n4', to: 'n5', label: 'idempotency' },
+      { id: 'e2', from: 'n2', to: 'n3', label: 'pub' },
+      { id: 'e3', from: 'n3', to: 'n4', label: 'sub' },
+      { id: 'e4', from: 'n4', to: 'n5', label: 'dedup' },
       { id: 'e5', from: 'n4', to: 'n6', label: 'audit' },
     ],
   },
   shortener: {
     label: 'URL Shortener',
     nodes: [
-      { id: 'n1', type: 'client', label: 'Browser', x: 24, y: 122 },
+      { id: 'n1', type: 'client', label: 'Browser', x: 16, y: 122 },
       { id: 'n2', type: 'cdn', label: 'Edge CDN', x: 160, y: 122 },
-      { id: 'n3', type: 'lb', label: 'Load Balancer', x: 296, y: 122 },
-      { id: 'n4', type: 'service', label: 'Redirect Svc', x: 432, y: 122 },
-      { id: 'n5', type: 'cache', label: 'Redis Hot Keys', x: 572, y: 48 },
-      { id: 'n6', type: 'nosql', label: 'Sharded KV', x: 572, y: 196 },
+      { id: 'n3', type: 'lb', label: 'Load Balancer', x: 304, y: 122 },
+      { id: 'n4', type: 'service', label: 'Redirect Svc', x: 448, y: 122 },
+      { id: 'n5', type: 'cache', label: 'Redis Hot Keys', x: 584, y: 46 },
+      { id: 'n6', type: 'nosql', label: 'Sharded KV', x: 584, y: 196 },
     ],
     edges: [
-      { id: 'e1', from: 'n1', to: 'n2', label: 'GET /:code' },
+      { id: 'e1', from: 'n1', to: 'n2', label: 'GET' },
       { id: 'e2', from: 'n2', to: 'n3', label: 'miss' },
       { id: 'e3', from: 'n3', to: 'n4', label: 'HTTP' },
-      { id: 'e4', from: 'n4', to: 'n5', label: 'lookup' },
-      { id: 'e5', from: 'n4', to: 'n6', label: 'fallback' },
+      { id: 'e4', from: 'n4', to: 'n5', label: 'cache' },
+      { id: 'e5', from: 'n4', to: 'n6', label: 'store' },
     ],
   },
 };
@@ -410,14 +410,18 @@ export function HldWhiteboard({ onSyncToNotes, syncedCount }) {
                 >
                   <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#4b5563" strokeWidth="1.8" markerEnd="url(#wb-arrow)" />
                   <title>Click arrow to delete</title>
-                  {e.label && (
-                    <g>
-                      <rect x={mx - 32} y={my - 10} width="64" height="17" rx="4" fill="#faf9f6" stroke="#d6d3cb" strokeWidth="1" />
-                      <text x={mx} y={my + 2} textAnchor="middle" fontSize="9.5" fill="#44403c" fontFamily="JetBrains Mono, monospace">
-                        {e.label.slice(0, 11)}
-                      </text>
-                    </g>
-                  )}
+                  {e.label && (() => {
+                    const text = e.label.slice(0, 11);
+                    const pillW = Math.max(32, text.length * 6.2 + 10);
+                    return (
+                      <g>
+                        <rect x={mx - pillW / 2} y={my - 9} width={pillW} height="16" rx="4" fill="#faf9f6" stroke="#d6d3cb" strokeWidth="1" />
+                        <text x={mx} y={my + 2.5} textAnchor="middle" fontSize="9" fill="#44403c" fontFamily="JetBrains Mono, monospace">
+                          {text}
+                        </text>
+                      </g>
+                    );
+                  })()}
                 </g>
               );
             })}
