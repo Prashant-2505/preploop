@@ -8,7 +8,7 @@ import { SetupView } from './components/SetupView';
 import { getDomainById, getRoleById, getTrackById, ROUND_TYPES } from './data/catalog';
 import { QUESTION_BANK, selectQuestionForRound } from './data/questionBank';
 import { auth, signInWithGoogle, signOutUser } from './firebase';
-import { api, formatFriendlyAiError, loadLlmConfig, saveLlmConfig } from './utils/api';
+import { api, formatFriendlyAiError, LLM_CONFIG_KEY, loadLlmConfig, saveLlmConfig } from './utils/api';
 import { detectProviderFromKey } from './utils/browserLlm';
 import { buildResumeBehavioralQuestion } from './utils/jdAndResume';
 import {
@@ -134,6 +134,16 @@ export default function App() {
 
   useEffect(() => {
     api.health().then(setServerHealth).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key === LLM_CONFIG_KEY || e.key === null) {
+        setLlmConfig(loadLlmConfig());
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
 
   // Auth lifecycle & strictly gated real-time cloud listeners

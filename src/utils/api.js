@@ -18,8 +18,16 @@ import {
 } from './fallbackEvaluator';
 import { localImproveResume, localReviewResume } from './resumeFallback';
 
-const LLM_CONFIG_KEY = 'preploop_llm_config_v1';
+export const LLM_CONFIG_KEY = 'preploop_llm_config_v1';
 const LOCAL_SESSIONS_KEY = 'preploop_sessions_backup_v1';
+
+const DEFAULT_LLM_CONFIG = {
+  provider: 'auto',
+  apiKey: '',
+  model: '',
+  generateFreshQuestions: false,
+  rememberOnDevice: true,
+};
 
 const isStaticHost =
   typeof window !== 'undefined' &&
@@ -27,24 +35,48 @@ const isStaticHost =
 
 export function loadLlmConfig() {
   try {
-    const raw = sessionStorage.getItem(LLM_CONFIG_KEY);
-    if (!raw) return { provider: 'auto', apiKey: '', model: '', generateFreshQuestions: false };
-    const parsed = JSON.parse(raw);
+    let raw = localStorage.getItem(LLM_CONFIG_KEY);
+    let fromSession = false;
+    if (!raw) {
+      raw = sessionStorage.getItem(LLM_CONFIG_KEY);
+      fromSession = Boolean(raw);
+    }
+    if (!raw) return { ...DEFAULT_LLM_CONFIG };
+
+    const parsed = { ...DEFAULT_LLM_CONFIG, ...JSON.parse(raw) };
+    let mutated = false;
+
     if (parsed.model === 'gemini-2.5-flash') {
       parsed.model = 'gemini-3.5-flash-lite';
-      sessionStorage.setItem(LLM_CONFIG_KEY, JSON.stringify(parsed));
+      mutated = true;
+    }
+
+    // Migrate legacy sessionStorage keys to localStorage so users don't have to re-enter them
+    if (fromSession && parsed.rememberOnDevice !== false) {
+      parsed.rememberOnDevice = true;
+      localStorage.setItem(LLM_CONFIG_KEY, JSON.stringify(parsed));
+      sessionStorage.removeItem(LLM_CONFIG_KEY);
+    } else if (mutated) {
+      saveLlmConfig(parsed);
     }
     return parsed;
   } catch {
-    return { provider: 'auto', apiKey: '', model: '', generateFreshQuestions: false };
+    return { ...DEFAULT_LLM_CONFIG };
   }
 }
 
 export function saveLlmConfig(cfg) {
+  const normalized = { ...DEFAULT_LLM_CONFIG, ...cfg };
   try {
-    sessionStorage.setItem(LLM_CONFIG_KEY, JSON.stringify(cfg));
+    if (normalized.rememberOnDevice === false) {
+      localStorage.removeItem(LLM_CONFIG_KEY);
+      sessionStorage.setItem(LLM_CONFIG_KEY, JSON.stringify(normalized));
+    } else {
+      sessionStorage.removeItem(LLM_CONFIG_KEY);
+      localStorage.setItem(LLM_CONFIG_KEY, JSON.stringify(normalized));
+    }
   } catch {
-    // Ignore storage errors
+    // Ignore storage errors (e.g. strict private browsing quotas)
   }
 }
 

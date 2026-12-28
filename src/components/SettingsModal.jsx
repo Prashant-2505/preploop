@@ -67,7 +67,11 @@ export function SettingsModal({ open, onClose, llmConfig, onSave, serverHealth }
   };
 
   const handleSave = () => {
-    onSave(draft);
+    onSave({
+      ...draft,
+      apiKey: (draft.apiKey || '').trim(),
+      rememberOnDevice: draft.rememberOnDevice !== false,
+    });
     onClose();
   };
 
@@ -169,8 +173,36 @@ export function SettingsModal({ open, onClose, llmConfig, onSave, serverHealth }
                 onChange={(e) => setDraft((d) => ({ ...d, apiKey: e.target.value }))}
                 autoComplete="off"
               />
+              <label
+                htmlFor="llm-remember-toggle"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 7,
+                  fontSize: 12,
+                  color: 'var(--ink-secondary)',
+                  cursor: 'pointer',
+                  marginTop: 2,
+                }}
+              >
+                <input
+                  id="llm-remember-toggle"
+                  type="checkbox"
+                  checked={draft.rememberOnDevice !== false}
+                  onChange={(e) => setDraft((d) => ({ ...d, rememberOnDevice: e.target.checked }))}
+                />
+                <span>Remember key in this browser (stays saved after closing tab)</span>
+              </label>
               <span style={{ fontSize: 11.5, color: 'var(--ink-tertiary)' }}>
-                Private to this browser tab only (<code>sessionStorage</code>) — wiped when you close the tab. Nobody else opening the link can see or use your key; each visitor enters their own key or uses Rubric Fallback.
+                {draft.rememberOnDevice !== false ? (
+                  <>
+                    Saved privately in your browser (<code>localStorage</code>) — persists across reloads, tabs &amp; restarts. Nobody else opening the link can see or use your key. Use <strong>Clear Key</strong> on shared devices.
+                  </>
+                ) : (
+                  <>
+                    Private to this browser tab only (<code>sessionStorage</code>) — wiped when you close the tab.
+                  </>
+                )}
               </span>
             </div>
 

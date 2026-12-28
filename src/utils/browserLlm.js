@@ -1,7 +1,7 @@
 /**
  * Direct browser-to-LLM adapter used automatically when PrepLoop runs on static hosting
  * (such as GitHub Pages, which returns HTTP 405 for POST /api/*) and the user supplies
- * their own API key in AI Settings (kept strictly in browser sessionStorage).
+ * their own API key in AI Settings (kept privately in browser localStorage, or tab-only sessionStorage).
  */
 
 export const DEFAULT_MODELS = {
