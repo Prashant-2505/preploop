@@ -14,6 +14,7 @@ import { getDomainById, getRoleById, getTrackById, ROUND_TYPES } from './data/ca
 import { QUESTION_BANK, selectQuestionForRound } from './data/questionBank';
 import { auth, signInWithGoogle, signOutUser } from './firebase';
 import { api, formatFriendlyAiError, loadLlmConfig, saveLlmConfig } from './utils/api';
+import { detectProviderFromKey } from './utils/browserLlm';
 import {
   deleteUserSession,
   saveUserProfile,
@@ -33,12 +34,22 @@ function computeIsLiveAi(llmConfig, serverHealth) {
 
 function getEngineLabel(llmConfig, serverHealth) {
   if (!computeIsLiveAi(llmConfig, serverHealth)) return 'Rubric Fallback';
+  const map = {
+    gemini: 'Gemini',
+    groq: 'Groq',
+    openrouter: 'OpenRouter',
+    openai: 'OpenAI',
+    anthropic: 'Claude',
+  };
   if (llmConfig.provider === 'auto') {
+    const detected = detectProviderFromKey(llmConfig.apiKey);
+    if (detected) return `Live AI · ${map[detected] || 'Active'}`;
     if (serverHealth?.envProviders?.gemini) return 'Live AI · Gemini';
+    if (serverHealth?.envProviders?.groq) return 'Live AI · Groq';
+    if (serverHealth?.envProviders?.openrouter) return 'Live AI · OpenRouter';
     if (serverHealth?.envProviders?.openai) return 'Live AI · OpenAI';
     if (serverHealth?.envProviders?.anthropic) return 'Live AI · Claude';
   }
-  const map = { gemini: 'Gemini', openai: 'OpenAI', anthropic: 'Claude' };
   return `Live AI · ${map[llmConfig.provider] || 'Active'}`;
 }
 
@@ -204,7 +215,7 @@ export default function App() {
   const handleFetchCompanyLoop = async () => {
     if (!setupConfig.companyName?.trim()) return;
     if (!isLiveAi) {
-      setLoopError('Connect a Gemini, OpenAI, or Claude API key in AI Settings to research custom company loops live (pre-loaded companies like Amazon, Google, Flipkart, Stripe, Microsoft, Razorpay, and Zomato work immediately!).');
+      setLoopError('Connect a free Gemini, Groq, OpenRouter, OpenAI, or Claude API key in AI Settings to research custom company loops live (pre-loaded companies like Amazon, Google, Flipkart, Stripe, Microsoft, Razorpay, and Zomato work immediately!).');
       setSettingsOpen(true);
       return;
     }

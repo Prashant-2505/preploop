@@ -83,7 +83,7 @@ async function callWithStaticBrowserFallback({ url, payload, browserFn, fallback
       return browserFn(payload);
     }
     if (fallbackFn) return fallbackFn(payload);
-    throw new Error('Add your Gemini, OpenAI, or Anthropic API key in AI Settings to use this feature on GitHub Pages.');
+    throw new Error('Add your Gemini, Groq, OpenRouter, OpenAI, or Anthropic API key in AI Settings to use this feature on GitHub Pages.');
   }
 
   try {
@@ -105,7 +105,12 @@ async function callWithStaticBrowserFallback({ url, payload, browserFn, fallback
 export const api = {
   async health() {
     if (isStaticHost) {
-      return { ok: true, staticHost: true, envProviders: { gemini: false, openai: false, anthropic: false }, liveEnvAvailable: false };
+      return {
+        ok: true,
+        staticHost: true,
+        envProviders: { gemini: false, groq: false, openrouter: false, openai: false, anthropic: false },
+        liveEnvAvailable: false,
+      };
     }
     return jsonRequest('/api/health');
   },
@@ -276,7 +281,10 @@ export function formatFriendlyAiError(
 
   if (!msg) return fallback;
   if (lower.includes('api key is required') || lower.includes('enter your gemini') || lower.includes('add your gemini')) {
-    return 'Add your Gemini, OpenAI, or Claude API key in AI Settings to use this feature.';
+    return 'Add your Gemini, Groq, OpenRouter, OpenAI, or Claude API key in AI Settings to use this feature.';
+  }
+  if (lower.includes(' 402') || lower.includes('insufficient credits') || lower.includes('requires more credits')) {
+    return 'That model requires paid credits. Leave Model ID blank or use openrouter/free for free-tier access.';
   }
   if (lower.includes('api_key_invalid') || lower.includes('invalid api key') || lower.includes(' 401') || lower.includes(' 403') || lower.includes('unauthorized')) {
     return 'Your API key looks invalid or unauthorized. Please check it in AI Settings.';

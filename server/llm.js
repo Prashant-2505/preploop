@@ -1,5 +1,5 @@
 /**
- * Unified multi-provider LLM client (Gemini, OpenAI, Anthropic) using Node 22 native fetch.
+ * Unified multi-provider LLM client (Gemini, Groq, OpenRouter, OpenAI, Anthropic) using Node 22 native fetch.
  * Supports optional Gemini Google Search Grounding so live AI can pull recent real interview
  * reports from LeetCode Discuss, GeeksforGeeks, Coding Ninjas / Code360, etc. with citations.
  * Never logs or persists user-provided keys.
@@ -7,13 +7,40 @@
 
 export const DEFAULT_MODELS = {
   gemini: 'gemini-3.5-flash-lite',
+  groq: 'openai/gpt-oss-120b',
+  openrouter: 'openrouter/free',
   openai: 'gpt-4o-mini',
   anthropic: 'claude-3-5-sonnet-latest',
 };
 
+export const GROQ_FALLBACK_MODELS = [
+  'openai/gpt-oss-120b',
+  'openai/gpt-oss-20b',
+  'qwen/qwen3.8-27b',
+];
+
+export const OPENROUTER_FALLBACK_MODELS = [
+  'openrouter/free',
+  'z-ai/glm-5.3:free',
+  'google/gemma-4-31b-it:free',
+  'google/gemma-4-26b-a4b-it:free',
+];
+
+export function detectProviderFromKey(apiKey = '') {
+  const key = String(apiKey || '').trim();
+  if (!key) return '';
+  if (key.startsWith('sk-ant-')) return 'anthropic';
+  if (key.startsWith('sk-or-')) return 'openrouter';
+  if (key.startsWith('gsk_')) return 'groq';
+  if (key.startsWith('sk-')) return 'openai';
+  return 'gemini';
+}
+
 export function getEnvProviders() {
   return {
     gemini: Boolean(process.env.GEMINI_API_KEY?.trim()),
+    groq: Boolean(process.env.GROQ_API_KEY?.trim()),
+    openrouter: Boolean(process.env.OPENROUTER_API_KEY?.trim()),
     openai: Boolean(process.env.OPENAI_API_KEY?.trim()),
     anthropic: Boolean(process.env.ANTHROPIC_API_KEY?.trim()),
   };
@@ -29,11 +56,10 @@ export function resolveLLMConfig(requestConfig = {}) {
   }
 
   if (provider === 'auto') {
-    if (providedKey) {
-      if (providedKey.startsWith('sk-ant-')) provider = 'anthropic';
-      else if (providedKey.startsWith('sk-')) provider = 'openai';
-      else provider = 'gemini';
-    } else if (env.gemini) provider = 'gemini';
+    if (providedKey) provider = detectProviderFromKey(providedKey);
+    else if (env.gemini) provider = 'gemini';
+    else if (env.groq) provider = 'groq';
+    else if (env.openrouter) provider = 'openrouter';
     else if (env.openai) provider = 'openai';
     else if (env.anthropic) provider = 'anthropic';
     else return { provider: 'demo', apiKey: '', model: 'rubric-fallback', source: 'fallback' };
@@ -41,6 +67,8 @@ export function resolveLLMConfig(requestConfig = {}) {
 
   const envKeyMap = {
     gemini: process.env.GEMINI_API_KEY?.trim() || '',
+    groq: process.env.GROQ_API_KEY?.trim() || '',
+    openrouter: process.env.OPENROUTER_API_KEY?.trim() || '',
     openai: process.env.OPENAI_API_KEY?.trim() || '',
     anthropic: process.env.ANTHROPIC_API_KEY?.trim() || '',
   };
@@ -132,7 +160,7 @@ export function extractJson(rawText) {
   if (!rawText || typeof rawText !== 'string') {
     throw new Error('The AI service returned an empty response. Please try again.');
   }
-  const trimmed = rawText.trim();
+  const trimmed = rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
   const candidates = [trimmed];
 
   const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
@@ -299,6 +327,94 @@ export async function callLLMJson({
 
       if (!succeeded) {
         throw lastGeminiErr || new Error('All Gemini models are temporarily unavailable. Please try again in a moment.');
+      }
+    } else if (provider === 'groq' || provider === 'openrouter') {
+      const isGroq = provider === 'groq';
+      const endpoint = isGroq
+        ? 'https://api.groq.com/openai/v1/chat/completions'
+        : 'https://openrouter.ai/api/v1/chat/completions';
+      const label = isGroq ? 'Groq API' : 'OpenRouter API';
+      const fallbackList = isGroq ? GROQ_FALLBACK_MODELS : OPENROUTER_FALLBACK_MODELS;
+      const candidateModels = Array.from(new Set([model, ...fallbackList].filter(Boolean)));
+      const extraHeaders = isGroq
+        ? {}
+        : {
+            ...(process.env.APP_URL ? { 'HTTP-Referer': process.env.APP_URL } : {}),
+            'X-Title': 'PrepLoop',
+          };
+
+      const isFallbackWorthy = (err) => {
+        const status = Number(err?.status || 0);
+        if ([404, 429, 500, 502, 503, 504].includes(status)) return true;
+        const msg = String(err?.message || '');
+        return /rate.?limit|overloaded|unavailable|high demand|no endpoints found|model.*not found/i.test(msg);
+      };
+
+      const sendOpenAiCompat = async (targetModel, useJsonFormat) => {
+        const body = {
+          model: targetModel,
+          temperature,
+          max_tokens: Math.max(maxTokens, 512),
+          ...(useJsonFormat ? { response_format: { type: 'json_object' } } : {}),
+          messages: [
+            {
+              role: 'system',
+              content: `${systemPrompt}\n\nRespond strictly with valid JSON and no surrounding commentary.`,
+            },
+            { role: 'user', content: userPrompt },
+          ],
+        };
+        const resp = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${apiKey}`,
+            ...extraHeaders,
+          },
+          signal: controller.signal,
+          body: JSON.stringify(body),
+        });
+        if (!resp.ok) {
+          const errBody = await resp.text();
+          const err = new Error(`${label} ${resp.status}: ${errBody.slice(0, 260)}`);
+          err.status = resp.status;
+          throw err;
+        }
+        return resp.json();
+      };
+
+      let lastErr = null;
+      let succeeded = false;
+
+      for (let i = 0; i < candidateModels.length; i += 1) {
+        const targetModel = candidateModels[i];
+        try {
+          let data;
+          try {
+            data = await sendOpenAiCompat(targetModel, true);
+          } catch (fmtErr) {
+            // Some free models reject response_format: json_object with HTTP 400
+            if (fmtErr?.status === 400) {
+              data = await sendOpenAiCompat(targetModel, false);
+            } else {
+              throw fmtErr;
+            }
+          }
+          parsed = extractJson(data?.choices?.[0]?.message?.content || '');
+          succeeded = true;
+          break;
+        } catch (err) {
+          lastErr = err;
+          const isAuthOrBilling = [401, 402, 403].includes(Number(err?.status || 0));
+          const isParseErr = /unexpectedly formatted|empty response/i.test(String(err?.message || ''));
+          if (isAuthOrBilling || (!isFallbackWorthy(err) && !isParseErr) || i === candidateModels.length - 1) {
+            throw err;
+          }
+        }
+      }
+
+      if (!succeeded) {
+        throw lastErr || new Error(`All ${isGroq ? 'Groq' : 'OpenRouter'} free models are temporarily unavailable. Please try again in a moment.`);
       }
     } else if (provider === 'openai') {
       const resp = await fetch('https://api.openai.com/v1/chat/completions', {

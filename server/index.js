@@ -250,7 +250,7 @@ app.post('/api/interview/solution', async (req, res) => {
   if (config.provider === 'demo') {
     return res.status(400).json({
       ok: false,
-      error: 'Connect a Gemini, OpenAI, or Claude API key in AI Settings to generate custom-language solutions.',
+      error: 'Connect a free Gemini, Groq, OpenRouter, OpenAI, or Claude API key in AI Settings to generate custom-language solutions.',
     });
   }
 

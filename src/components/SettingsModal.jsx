@@ -1,14 +1,42 @@
-import { CheckCircle2, KeyRound, Sparkles, X, AlertCircle } from 'lucide-react';
+import { CheckCircle2, ExternalLink, KeyRound, Sparkles, X, AlertCircle } from 'lucide-react';
 import { useState } from 'react';
 import { api, formatFriendlyAiError } from '../utils/api';
 
 const PROVIDERS = [
-  { id: 'auto', label: 'Auto (Use env key if set, else rubric fallback)' },
-  { id: 'gemini', label: 'Google Gemini', placeholder: 'AIza...', defaultModel: 'gemini-3.5-flash-lite' },
+  { id: 'auto', label: 'Auto (Detect key prefix or server env, else rubric fallback)' },
+  {
+    id: 'gemini',
+    label: 'Google Gemini (Free Tier)',
+    placeholder: 'AIza...',
+    defaultModel: 'gemini-3.5-flash-lite',
+    freeKeyUrl: 'https://aistudio.google.com/apikey',
+    freeKeyLabel: 'Google AI Studio',
+    hint: 'No credit card · Includes Google Search grounding',
+  },
+  {
+    id: 'groq',
+    label: 'Groq (Free Tier · Super Fast)',
+    placeholder: 'gsk_...',
+    defaultModel: 'openai/gpt-oss-120b',
+    freeKeyUrl: 'https://console.groq.com/keys',
+    freeKeyLabel: 'Groq Console',
+    hint: 'No credit card · Auto-fallback: GPT-OSS 120B / 20B / Qwen3.8 27B',
+  },
+  {
+    id: 'openrouter',
+    label: 'OpenRouter (Free :free Models)',
+    placeholder: 'sk-or-...',
+    defaultModel: 'openrouter/free',
+    freeKeyUrl: 'https://openrouter.ai/keys',
+    freeKeyLabel: 'OpenRouter',
+    hint: 'No credit card · 50 free req/day auto-router (:free fallback chain)',
+  },
   { id: 'openai', label: 'OpenAI', placeholder: 'sk-...', defaultModel: 'gpt-4o-mini' },
   { id: 'anthropic', label: 'Anthropic Claude', placeholder: 'sk-ant-...', defaultModel: 'claude-3-5-sonnet-latest' },
   { id: 'demo', label: 'Built-in Rubric Engine (No API Key)' },
 ];
+
+const FREE_KEY_PROVIDERS = PROVIDERS.filter((p) => p.freeKeyUrl);
 
 export function SettingsModal({ open, onClose, llmConfig, onSave, serverHealth }) {
   const [draft, setDraft] = useState(llmConfig);
@@ -18,7 +46,7 @@ export function SettingsModal({ open, onClose, llmConfig, onSave, serverHealth }
   if (!open) return null;
 
   const activeMeta = PROVIDERS.find((p) => p.id === draft.provider) || PROVIDERS[0];
-  const needsKey = ['gemini', 'openai', 'anthropic'].includes(draft.provider);
+  const needsKey = ['gemini', 'groq', 'openrouter', 'openai', 'anthropic'].includes(draft.provider);
   const envHasSelected = Boolean(serverHealth?.envProviders?.[draft.provider]);
 
   const handleTest = async () => {
@@ -53,7 +81,7 @@ export function SettingsModal({ open, onClose, llmConfig, onSave, serverHealth }
               Live AI Judging Settings
             </h2>
             <p style={{ fontSize: 13, color: 'var(--ink-secondary)', marginTop: 4 }}>
-              Connect your LLM API key for dynamic probing follow-ups, custom code bug review, and calibrated scoring.
+              Connect a free-tier or paid LLM key for dynamic follow-ups, custom code bug review, and calibrated AI resume grading.
             </p>
           </div>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Close settings">
@@ -87,6 +115,45 @@ export function SettingsModal({ open, onClose, llmConfig, onSave, serverHealth }
           </select>
         </div>
 
+        <div
+          id="free-key-links-strip"
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+            padding: '10px 12px',
+            borderRadius: 'var(--radius-sm)',
+            background: 'var(--surface-muted, #f3f1ec)',
+            border: '1px solid var(--border-subtle)',
+          }}
+        >
+          <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--ink-secondary)' }}>
+            Get Free API Keys (No Credit Card Required)
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {FREE_KEY_PROVIDERS.map((p) => (
+              <a
+                key={p.id}
+                href={p.freeKeyUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-secondary btn-sm"
+                style={{
+                  fontSize: 12,
+                  padding: '5px 10px',
+                  textDecoration: 'none',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                }}
+              >
+                {p.freeKeyLabel}
+                <ExternalLink size={12} />
+              </a>
+            ))}
+          </div>
+        </div>
+
         {needsKey && (
           <>
             <div className="form-field">
@@ -117,6 +184,11 @@ export function SettingsModal({ open, onClose, llmConfig, onSave, serverHealth }
                 value={draft.model}
                 onChange={(e) => setDraft((d) => ({ ...d, model: e.target.value }))}
               />
+              {activeMeta.hint && (
+                <span style={{ fontSize: 11.5, color: 'var(--ink-tertiary)' }}>
+                  {activeMeta.hint}
+                </span>
+              )}
             </div>
           </>
         )}
