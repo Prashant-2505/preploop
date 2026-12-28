@@ -2,9 +2,11 @@ import {
   ArrowRight,
   Award,
   BarChart3,
+  Bookmark,
   CheckCircle2,
   Clock,
   ExternalLink,
+  Flame,
   Layers,
   Lock,
   Sparkles,
@@ -13,8 +15,10 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ROUND_TYPES } from '../data/catalog';
+import { QUESTION_BANK } from '../data/questionBank';
 import { getStandaloneUrl, isEmbeddedPreview } from '../firebase';
 import { verdictTone } from '../utils/api';
+import { computeStreakStats } from '../utils/studyQueue';
 
 function getScoreBarClass(score) {
   if (score >= 7.5) return 'good';
@@ -198,21 +202,204 @@ export function ProgressView({
     };
   }, [sessions]);
 
+  const streak = useMemo(
+    () => computeStreakStats(studyState?.practiceDays || [], nowMs),
+    [studyState?.practiceDays, nowMs]
+  );
+
+  const savedQuestions = useMemo(
+    () => (studyState?.bookmarks || []).map((id) => QUESTION_BANK.find((q) => q.id === id)).filter(Boolean),
+    [studyState?.bookmarks]
+  );
+
+  const renderStreakCard = () => (
+    <section id="practice-streak-card" className="eval-card">
+      <div className="eval-card-head">
+        <div>
+          <h3>Daily Practice Streak</h3>
+          <p className="eval-card-sub">
+            {streak.current > 0
+              ? `${streak.current}-day streak active · Best: ${streak.best} days`
+              : `Complete a round or review a due question to start your streak`}
+          </p>
+        </div>
+        <span className="tag tag-accent" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontFamily: 'var(--font-mono)' }}>
+          <Flame size={13} />
+          {streak.current}d
+        </span>
+      </div>
+      <div className="streak-strip">
+        {streak.last7.map((day) => (
+          <div
+            key={day.key}
+            className={`streak-day ${day.active ? 'active' : ''} ${day.isToday ? 'today' : ''}`}
+            title={day.key}
+          >
+            <span className="streak-dot">{day.active ? '✓' : ''}</span>
+            <span className="streak-label">{day.label}</span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+
+  const renderReadinessAndQueue = () => (
+    <div className="eval-grid-2">
+      <section id="role-readiness-card" className="eval-card">
+        <div className="eval-card-head">
+          <div>
+            <h3>{targetRole?.label || 'SDE-2'} Readiness Checklist</h3>
+            <p className="eval-card-sub">
+              Bar: {['sde3', 'staff'].includes(targetRole?.id) ? '7.5' : ['intern', 'entry'].includes(targetRole?.id) ? '6.5' : '7.0'}/10 average per round type.
+            </p>
+          </div>
+          <CheckCircle2 size={16} color="var(--accent)" />
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {[
+            { label: 'DSA', required: true },
+            { label: 'HLD', required: !['intern', 'entry'].includes(targetRole?.id) },
+            { label: 'LLD', required: !['intern', 'entry'].includes(targetRole?.id) },
+            { label: 'Machine Coding', required: ['sde1', 'sde2', 'sde3', 'staff'].includes(targetRole?.id) },
+            { label: 'Behavioral', required: true },
+          ].map((item) => {
+            const bar = ['sde3', 'staff'].includes(targetRole?.id) ? 7.5 : ['intern', 'entry'].includes(targetRole?.id) ? 6.5 : 7.0;
+            const match = analytics.roundBreakdown.find((b) =>
+              b.label.toLowerCase().includes(item.label.toLowerCase()) ||
+              (item.label === 'HLD' && b.label.toLowerCase().includes('system'))
+            );
+            const avg = match?.avg ?? null;
+            const status = avg === null ? 'Not Tested' : avg >= bar ? 'Ready' : avg >= bar - 1.2 ? 'Close' : 'Needs Focus';
+            const tone = status === 'Ready' ? 'verdict-hire' : status === 'Close' ? 'verdict-lean' : status === 'Needs Focus' ? 'verdict-no' : '';
+            return (
+              <div key={item.label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 8, background: 'var(--bg-subtle)' }}>
+                <div>
+                  <strong style={{ fontSize: 13 }}>{item.label}</strong>
+                  <span style={{ fontSize: 11.5, color: 'var(--ink-tertiary)', marginLeft: 8 }}>
+                    {avg !== null ? `${avg}/10 (${match.count}x)` : item.required ? 'Required' : 'Optional'}
+                  </span>
+                </div>
+                <span className={tone ? `verdict-pill ${tone}` : 'tag'} style={{ fontSize: 11, padding: '2px 8px' }}>
+                  {status}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section id="study-queue-card" className="eval-card">
+        <div className="eval-card-head">
+          <div>
+            <h3>Due for Review Queue</h3>
+            <p className="eval-card-sub">
+              Spaced repetition (1 → 3 → 7 → 14d) for skipped or weak questions · {studyState?.bookmarks?.length || 0} saved
+            </p>
+          </div>
+          <Clock size={16} color="var(--accent)" />
+        </div>
+        {(() => {
+          const items = [...(studyState?.items || [])].sort(
+            (a, b) => new Date(a.nextReviewAt || 0) - new Date(b.nextReviewAt || 0)
+          );
+          const dueCount = items.filter((i) => !i.nextReviewAt || new Date(i.nextReviewAt).getTime() <= nowMs).length;
+          if (items.length === 0) {
+            return (
+              <p style={{ fontSize: 13.5, color: 'var(--ink-tertiary)' }}>
+                Questions you skip or score below 6.5/10 are scheduled here automatically so you can drill weak spots at the right interval.
+              </p>
+            );
+          }
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {dueCount > 0 && (
+                <span className="tag tag-diff-med" style={{ alignSelf: 'flex-start' }}>
+                  {dueCount} due now
+                </span>
+              )}
+              {items.slice(0, 6).map((item) => {
+                const isDue = !item.nextReviewAt || new Date(item.nextReviewAt).getTime() <= nowMs;
+                return (
+                  <div key={item.questionId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border-subtle)', flexWrap: 'wrap' }}>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ fontSize: 13, fontWeight: 600 }}>{item.title}</div>
+                      <div style={{ fontSize: 11.5, color: 'var(--ink-tertiary)' }}>
+                        {item.reason} · {isDue ? 'Due today' : `Next in ${item.intervalDays}d`}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: 4 }}>
+                      {onPracticeQuestionById && (
+                        <button type="button" className="btn btn-primary btn-sm" onClick={() => onPracticeQuestionById(item.questionId)}>
+                          Practice
+                        </button>
+                      )}
+                      {onMarkReviewed && (
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => onMarkReviewed(item.questionId)}>
+                          Done
+                        </button>
+                      )}
+                      {onRemoveStudyItem && (
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => onRemoveStudyItem(item.questionId)}>
+                          ×
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })()}
+      </section>
+    </div>
+  );
+
+  const renderSavedBookmarksCard = () =>
+    savedQuestions.length > 0 ? (
+      <section id="saved-bookmarks-card" className="eval-card">
+        <div className="eval-card-head">
+          <div>
+            <h3>Saved Questions</h3>
+            <p className="eval-card-sub">Bookmarked from Rounds Bank for quick warm-up drills.</p>
+          </div>
+          <Bookmark size={15} color="var(--accent)" fill="var(--accent)" />
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {savedQuestions.slice(0, 6).map((q) => (
+            <div key={q.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border-subtle)', flexWrap: 'wrap' }}>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ fontSize: 13, fontWeight: 600 }}>{q.title}</div>
+                <div style={{ fontSize: 11.5, color: 'var(--ink-tertiary)' }}>
+                  {q.difficulty} · {q.sourcePlatform || 'Community Report'}
+                </div>
+              </div>
+              {onPracticeQuestionById && (
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => onPracticeQuestionById(q.id)}>
+                  Practice
+                  <ArrowRight size={12} />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
+    ) : null;
+
   if (!user) {
     const standalone = fallbackUrl || (isEmbeddedPreview() ? getStandaloneUrl() : '');
     return (
       <main className="eval-shell">
-        <div className="progress-signin-card">
+        <div className="progress-signin-card" style={{ padding: '28px 24px' }}>
           <div className="progress-signin-icon">
-            <TrendingUp size={26} color="var(--accent)" />
+            <TrendingUp size={24} color="var(--accent)" />
           </div>
           <span className="section-step">Cross-Device Progress</span>
-          <h1 style={{ fontSize: 'clamp(24px, 3vw, 32px)', marginTop: 4 }}>
+          <h1 style={{ fontSize: 'clamp(22px, 2.8vw, 30px)', marginTop: 4 }}>
             Track every round across all your devices
           </h1>
-          <p style={{ fontSize: 14.5, color: 'var(--ink-secondary)', maxWidth: 520, lineHeight: 1.65 }}>
-            Sign in with Google to save your mock interview loops, written drafts, follow-up threads,
-            scores, and target role preferences — and pick up seamlessly from your laptop, tablet, or phone.
+          <p style={{ fontSize: 14, color: 'var(--ink-secondary)', maxWidth: 520, lineHeight: 1.6 }}>
+            Your local streak, readiness checklist, bookmarks, and spaced-repetition queue work right away below.
+            Sign in with Google to sync loops, scorecards, and drafts across laptop &amp; phone.
           </p>
 
           <div className="progress-privacy-note">
@@ -251,6 +438,10 @@ export function ProgressView({
             </a>
           )}
         </div>
+
+        {renderStreakCard()}
+        {renderReadinessAndQueue()}
+        {renderSavedBookmarksCard()}
       </main>
     );
   }
@@ -277,6 +468,8 @@ export function ProgressView({
           Start New Loop
         </button>
       </div>
+
+      {renderStreakCard()}
 
       {/* KPI Strip */}
       <section className="kpi-grid" aria-label="Progress summary">
@@ -420,114 +613,8 @@ export function ProgressView({
         </section>
       </div>
 
-      {/* Role Readiness Checklist & Spaced-Repetition Queue */}
-      <div className="eval-grid-2">
-        <section id="role-readiness-card" className="eval-card">
-          <div className="eval-card-head">
-            <div>
-              <h3>{targetRole?.label || 'SDE-2'} Readiness Checklist</h3>
-              <p className="eval-card-sub">Bar: {['sde3', 'staff'].includes(targetRole?.id) ? '7.5' : ['intern', 'entry'].includes(targetRole?.id) ? '6.5' : '7.0'}/10 average per round type.</p>
-            </div>
-            <CheckCircle2 size={16} color="var(--accent)" />
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {[
-              { label: 'DSA', required: true },
-              { label: 'HLD', required: !['intern', 'entry'].includes(targetRole?.id) },
-              { label: 'LLD', required: !['intern', 'entry'].includes(targetRole?.id) },
-              { label: 'Machine Coding', required: ['sde1', 'sde2', 'sde3', 'staff'].includes(targetRole?.id) },
-              { label: 'Behavioral', required: true },
-            ].map((item) => {
-              const bar = ['sde3', 'staff'].includes(targetRole?.id) ? 7.5 : ['intern', 'entry'].includes(targetRole?.id) ? 6.5 : 7.0;
-              const match = analytics.roundBreakdown.find((b) =>
-                b.label.toLowerCase().includes(item.label.toLowerCase()) ||
-                (item.label === 'HLD' && b.label.toLowerCase().includes('system'))
-              );
-              const avg = match?.avg ?? null;
-              const status = avg === null ? 'Not Tested' : avg >= bar ? 'Ready' : avg >= bar - 1.2 ? 'Close' : 'Needs Focus';
-              const tone = status === 'Ready' ? 'verdict-hire' : status === 'Close' ? 'verdict-lean' : status === 'Needs Focus' ? 'verdict-no' : '';
-              return (
-                <div key={item.label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 8, background: 'var(--bg-subtle)' }}>
-                  <div>
-                    <strong style={{ fontSize: 13 }}>{item.label}</strong>
-                    <span style={{ fontSize: 11.5, color: 'var(--ink-tertiary)', marginLeft: 8 }}>
-                      {avg !== null ? `${avg}/10 (${match.count}x)` : item.required ? 'Required' : 'Optional'}
-                    </span>
-                  </div>
-                  <span className={tone ? `verdict-pill ${tone}` : 'tag'} style={{ fontSize: 11, padding: '2px 8px' }}>
-                    {status}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
-        <section id="study-queue-card" className="eval-card">
-          <div className="eval-card-head">
-            <div>
-              <h3>Due for Review Queue</h3>
-              <p className="eval-card-sub">
-                Spaced repetition (1 → 3 → 7 → 14d) for skipped or weak questions · {studyState?.bookmarks?.length || 0} saved
-              </p>
-            </div>
-            <Clock size={16} color="var(--accent)" />
-          </div>
-          {(() => {
-            const now = nowMs;
-            const items = [...(studyState?.items || [])].sort(
-              (a, b) => new Date(a.nextReviewAt || 0) - new Date(b.nextReviewAt || 0)
-            );
-            const dueCount = items.filter((i) => !i.nextReviewAt || new Date(i.nextReviewAt).getTime() <= now).length;
-            if (items.length === 0) {
-              return (
-                <p style={{ fontSize: 13.5, color: 'var(--ink-tertiary)' }}>
-                  Questions you skip or score below 6.5/10 are scheduled here automatically so you can drill weak spots at the right interval.
-                </p>
-              );
-            }
-            return (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {dueCount > 0 && (
-                  <span className="tag tag-diff-med" style={{ alignSelf: 'flex-start' }}>
-                    {dueCount} due now
-                  </span>
-                )}
-                {items.slice(0, 6).map((item) => {
-                  const isDue = !item.nextReviewAt || new Date(item.nextReviewAt).getTime() <= now;
-                  return (
-                    <div key={item.questionId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border-subtle)', flexWrap: 'wrap' }}>
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        <div style={{ fontSize: 13, fontWeight: 600 }}>{item.title}</div>
-                        <div style={{ fontSize: 11.5, color: 'var(--ink-tertiary)' }}>
-                          {item.reason} · {isDue ? 'Due today' : `Next in ${item.intervalDays}d`}
-                        </div>
-                      </div>
-                      <div style={{ display: 'flex', gap: 4 }}>
-                        {onPracticeQuestionById && (
-                          <button type="button" className="btn btn-primary btn-sm" onClick={() => onPracticeQuestionById(item.questionId)}>
-                            Practice
-                          </button>
-                        )}
-                        {onMarkReviewed && (
-                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => onMarkReviewed(item.questionId)}>
-                            Done
-                          </button>
-                        )}
-                        {onRemoveStudyItem && (
-                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => onRemoveStudyItem(item.questionId)}>
-                            ×
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          })()}
-        </section>
-      </div>
+      {renderReadinessAndQueue()}
+      {renderSavedBookmarksCard()}
 
       {/* Recent Activity */}
       <section className="eval-card">

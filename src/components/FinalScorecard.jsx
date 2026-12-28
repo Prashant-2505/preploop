@@ -7,6 +7,7 @@ import {
   RotateCcw,
   Sparkles,
   CalendarDays,
+  X,
 } from 'lucide-react';
 import { useState } from 'react';
 import { barTone, verdictTone } from '../utils/api';
@@ -57,6 +58,8 @@ export function FinalScorecard({ session, onStartNew, onRetryWeakest }) {
   const report = session.finalReport;
   const [openRoundIdx, setOpenRoundIdx] = useState(null);
   const [exportingPdf, setExportingPdf] = useState(false);
+  const [sharePreviewUrl, setSharePreviewUrl] = useState('');
+  const [copiedImg, setCopiedImg] = useState(false);
 
   if (!report) return null;
 
@@ -102,10 +105,33 @@ export function FinalScorecard({ session, onStartNew, onRetryWeakest }) {
 
   const handleSharePng = async () => {
     try {
-      const { exportScorecardPng } = await import('../utils/scorecardExport');
-      exportScorecardPng(session, report);
+      const { renderScorecardPngDataUrl } = await import('../utils/scorecardExport');
+      setSharePreviewUrl(renderScorecardPngDataUrl(session, report));
+      setCopiedImg(false);
     } catch (err) {
       console.error('[exportPng] failed:', err);
+    }
+  };
+
+  const handleDownloadSharePng = () => {
+    if (!sharePreviewUrl) return;
+    const link = document.createElement('a');
+    const slug = String(session.roleId || 'sde').replace(/[^a-z0-9]/gi, '-').toLowerCase();
+    link.download = `preploop-scorecard-${slug}.png`;
+    link.href = sharePreviewUrl;
+    link.click();
+  };
+
+  const handleCopyShareImg = async () => {
+    if (!sharePreviewUrl || !navigator.clipboard?.write || typeof ClipboardItem === 'undefined') return;
+    try {
+      const res = await fetch(sharePreviewUrl);
+      const blob = await res.blob();
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      setCopiedImg(true);
+      setTimeout(() => setCopiedImg(false), 1800);
+    } catch {
+      // Fallback: user can click Download PNG
     }
   };
 
@@ -326,6 +352,45 @@ export function FinalScorecard({ session, onStartNew, onRetryWeakest }) {
           );
         })}
       </section>
+
+      {sharePreviewUrl && (
+        <div
+          id="share-card-preview-modal"
+          className="modal-backdrop"
+          onClick={() => setSharePreviewUrl('')}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Shareable Scorecard Preview"
+        >
+          <div className="modal-card" style={{ maxWidth: 720 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+              <div>
+                <h2 style={{ fontSize: 18 }}>Shareable Scorecard Snapshot</h2>
+                <p style={{ fontSize: 12.5, color: 'var(--ink-secondary)', marginTop: 2 }}>
+                  Privacy-safe 1200×630 PNG — no email, resume text, or API keys included.
+                </p>
+              </div>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSharePreviewUrl('')} aria-label="Close preview">
+                <X size={18} />
+              </button>
+            </div>
+            <img
+              src={sharePreviewUrl}
+              alt="PrepLoop Scorecard Preview"
+              style={{ width: '100%', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={handleCopyShareImg}>
+                {copiedImg ? 'Copied!' : 'Copy Image'}
+              </button>
+              <button id="download-share-png-btn" type="button" className="btn btn-primary btn-sm" onClick={handleDownloadSharePng}>
+                <Download size={14} />
+                Download PNG
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

@@ -9,7 +9,9 @@ import {
   ExternalLink,
   FileText,
   Lightbulb,
+  Maximize2,
   MessageSquarePlus,
+  Minimize2,
   Network,
   Pause,
   Play,
@@ -32,6 +34,7 @@ import { getPythonSuiteLabel, hasPythonTests, runPythonTestsInSandbox } from '..
 import { isTtsSupported, speakText, stopSpeaking } from '../utils/voiceTts';
 import { CodeEditor } from './CodeEditor';
 import { HldWhiteboard } from './HldWhiteboard';
+import { PrepCheatSheetModal } from './PrepCheatSheetModal';
 import { SolutionTab } from './SolutionTab';
 import { VoiceDictationButton } from './VoiceDictationButton';
 
@@ -192,6 +195,8 @@ export function InterviewRoom({
   const [customArgs, setCustomArgs] = useState('');
   const [customExpected, setCustomExpected] = useState('');
   const [customCases, setCustomCases] = useState([]);
+  const [cheatSheetOpen, setCheatSheetOpen] = useState(false);
+  const [zenMode, setZenMode] = useState(false);
 
   const canRunJsTests = hasRunnableTests(question?.id) && language === 'javascript';
   const canRunPyTests = hasPythonTests(question?.id) && language === 'python';
@@ -204,6 +209,12 @@ export function InterviewRoom({
   );
 
   useEffect(() => () => stopSpeaking(), []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    document.body.classList.toggle('preploop-zen', zenMode);
+    return () => document.body.classList.remove('preploop-zen');
+  }, [zenMode]);
 
   const handleToggleSpeak = (textToSpeak) => {
     if (speaking) {
@@ -297,6 +308,18 @@ export function InterviewRoom({
       setPyStatus('');
     }
   };
+
+  useEffect(() => {
+    if (!canRunTests) return undefined;
+    const onKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !runningTests) {
+        e.preventDefault();
+        handleRunTests();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
 
   // Timer tick
   useEffect(() => {
@@ -490,6 +513,26 @@ export function InterviewRoom({
             title={paused ? 'Resume timer' : 'Pause timer'}
           >
             {paused ? <Play size={14} /> : <Pause size={14} />}
+          </button>
+          <button
+            id="open-cheat-sheet-btn"
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => setCheatSheetOpen(true)}
+            title="Open DSA / HLD / LLD / Behavioral cheat sheet"
+          >
+            <BookOpen size={13} />
+            Cheat Sheet
+          </button>
+          <button
+            id="toggle-zen-mode-btn"
+            type="button"
+            className={`btn btn-sm ${zenMode ? 'btn-primary' : 'btn-ghost'}`}
+            onClick={() => setZenMode((z) => !z)}
+            title={zenMode ? 'Exit distraction-free focus mode' : 'Enter distraction-free focus mode'}
+            aria-label={zenMode ? 'Exit focus mode' : 'Enter focus mode'}
+          >
+            {zenMode ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
           </button>
           <button type="button" className="btn btn-secondary btn-sm" onClick={onExit}>
             <Save size={13} />
@@ -1278,6 +1321,11 @@ export function InterviewRoom({
           </div>
         </div>
       )}
+      <PrepCheatSheetModal
+        open={cheatSheetOpen}
+        onClose={() => setCheatSheetOpen(false)}
+        roundType={round.type}
+      />
     </div>
   );
 }

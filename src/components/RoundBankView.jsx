@@ -1,4 +1,4 @@
-import { ArrowRight, Bookmark, ExternalLink, Search, Sparkles } from 'lucide-react';
+import { ArrowRight, Bookmark, ExternalLink, Search, Shuffle, Sparkles } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   getAllAskedCompanies,
@@ -16,6 +16,7 @@ export function RoundBankView({
   onDismissAiError,
   bookmarks = [],
   onToggleBookmark,
+  studyItems = [],
 }) {
   const [category, setCategory] = useState('all');
   const [companyFilter, setCompanyFilter] = useState('all');
@@ -165,6 +166,24 @@ export function RoundBankView({
             <Bookmark size={13} fill={bookmarkedOnly ? 'currentColor' : 'none'} />
             Saved ({bookmarks.length})
           </button>
+          <button
+            id="bank-random-btn"
+            type="button"
+            className="btn btn-secondary btn-sm"
+            disabled={filtered.length === 0}
+            onClick={() => {
+              if (!filtered.length) return;
+              const attemptedIds = new Set(studyItems.map((i) => i.questionId));
+              const unsolved = filtered.filter((q) => !attemptedIds.has(q.id));
+              const pool = unsolved.length ? unsolved : filtered;
+              const pick = pool[Math.floor(Math.random() * pool.length)];
+              if (pick) onPracticeQuestion(pick);
+            }}
+            title="Jump into a random unsolved question matching your current filters"
+          >
+            <Shuffle size={13} color="var(--accent)" />
+            Pick Random
+          </button>
         </div>
         <button
           id="bank-ai-generate-btn"
@@ -230,6 +249,7 @@ export function RoundBankView({
               : '';
             const snippet = (q.prompt || '').replace(/[`#*]/g, '').split('\n')[0].slice(0, 150);
             const isSaved = bookmarks.includes(q.id);
+            const studyEntry = studyItems.find((i) => i.questionId === q.id);
 
             return (
               <article key={q.id} className="bank-card">
@@ -237,7 +257,13 @@ export function RoundBankView({
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                     <span className="tag tag-accent">{catLabelMap[q.roundCategory] || q.type}</span>
                     <span className={`tag ${diffClass}`}>{q.difficulty}</span>
-                    <span className="tag">{q.recency || 'Reported'}</span>
+                    {studyEntry && typeof studyEntry.lastScore === 'number' ? (
+                      <span className={`tag ${studyEntry.lastScore >= 7 ? 'tag-accent' : 'tag-diff-med'}`}>
+                        Last: {studyEntry.lastScore}/10
+                      </span>
+                    ) : (
+                      <span className="tag">{q.recency || 'Reported'}</span>
+                    )}
                   </div>
                   {onToggleBookmark && (
                     <button

@@ -45,24 +45,35 @@ function computeLineDiff(beforeText = '', afterText = '') {
 }
 
 export function AttemptDiffCard({ previousAttempts = [], currentScore, currentCode = '', currentAnswer = '' }) {
-  const [open, setOpen] = useState(true);
-  const [tab, setTab] = useState('code');
-
   const prev = previousAttempts?.[previousAttempts.length - 1];
 
-  const diffLines = useMemo(() => {
-    if (!prev) return [];
-    const before = tab === 'code' ? prev.code || '' : prev.writtenAnswer || '';
-    const after = tab === 'code' ? currentCode || '' : currentAnswer || '';
-    return computeLineDiff(before, after);
-  }, [prev, tab, currentCode, currentAnswer]);
+  const codeDiff = useMemo(
+    () => (prev ? computeLineDiff(prev.code || '', currentCode || '') : []),
+    [prev, currentCode]
+  );
+  const approachDiff = useMemo(
+    () => (prev ? computeLineDiff(prev.writtenAnswer || '', currentAnswer || '') : []),
+    [prev, currentAnswer]
+  );
+
+  const codeAdded = codeDiff.filter((d) => d.type === 'add').length;
+  const codeRemoved = codeDiff.filter((d) => d.type === 'del').length;
+  const approachAdded = approachDiff.filter((d) => d.type === 'add').length;
+  const approachRemoved = approachDiff.filter((d) => d.type === 'del').length;
+
+  const smartDefaultTab = codeAdded + codeRemoved === 0 && approachAdded + approachRemoved > 0 ? 'approach' : 'code';
+
+  const [open, setOpen] = useState(true);
+  const [tab, setTab] = useState(smartDefaultTab);
 
   if (!prev) return null;
 
+  const diffLines = tab === 'code' ? codeDiff : approachDiff;
+  const addedCount = tab === 'code' ? codeAdded : approachAdded;
+  const removedCount = tab === 'code' ? codeRemoved : approachRemoved;
+
   const delta = Number((Number(currentScore || 0) - Number(prev.overallScore || 0)).toFixed(1));
   const deltaText = delta > 0 ? `+${delta.toFixed(1)}` : delta.toFixed(1);
-  const addedCount = diffLines.filter((d) => d.type === 'add').length;
-  const removedCount = diffLines.filter((d) => d.type === 'del').length;
 
   return (
     <section id="attempt-diff-card" className="eval-card">
@@ -98,14 +109,14 @@ export function AttemptDiffCard({ previousAttempts = [], currentScore, currentCo
                 className={`tab-btn ${tab === 'code' ? 'active' : ''}`}
                 onClick={() => setTab('code')}
               >
-                Code Diff
+                Code Diff {codeAdded + codeRemoved > 0 ? `(+${codeAdded}/-${codeRemoved})` : ''}
               </button>
               <button
                 type="button"
                 className={`tab-btn ${tab === 'approach' ? 'active' : ''}`}
                 onClick={() => setTab('approach')}
               >
-                Approach Diff
+                Approach Diff {approachAdded + approachRemoved > 0 ? `(+${approachAdded}/-${approachRemoved})` : ''}
               </button>
             </div>
             <span style={{ fontSize: 12, fontFamily: 'var(--font-mono)', color: 'var(--ink-tertiary)' }}>
@@ -115,9 +126,9 @@ export function AttemptDiffCard({ previousAttempts = [], currentScore, currentCo
           </div>
 
           <div className="diff-viewer">
-            {diffLines.length === 0 ? (
+            {diffLines.length === 0 || addedCount + removedCount === 0 ? (
               <div style={{ padding: '12px', color: 'var(--ink-tertiary)', fontSize: 12.5 }}>
-                No changes detected in this tab.
+                No changes detected in {tab === 'code' ? 'code' : 'written approach'} between attempts.
               </div>
             ) : (
               diffLines.slice(0, 140).map((d, idx) => (

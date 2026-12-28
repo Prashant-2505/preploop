@@ -149,7 +149,7 @@ export async function exportScorecardPdf(session, report) {
   doc.save(`preploop-debrief-${slug}.pdf`);
 }
 
-export function exportScorecardPng(session, report) {
+export function renderScorecardPngDataUrl(session, report) {
   const W = 1200;
   const H = 630;
   const canvas = document.createElement('canvas');
@@ -244,9 +244,14 @@ export function exportScorecardPng(session, report) {
   ctx.font = '500 16px system-ui, -apple-system, sans-serif';
   ctx.fillText('Privacy-safe snapshot · Generated locally with PrepLoop', 64, 578);
 
+  return canvas.toDataURL('image/png');
+}
+
+export function exportScorecardPng(session, report) {
+  const dataUrl = renderScorecardPngDataUrl(session, report);
   const link = document.createElement('a');
   const slug = String(session.roleId || 'sde').replace(/[^a-z0-9]/gi, '-').toLowerCase();
   link.download = `preploop-scorecard-${slug}.png`;
-  link.href = canvas.toDataURL('image/png');
+  link.href = dataUrl;
   link.click();
 }

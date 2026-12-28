@@ -206,6 +206,7 @@ export function ResumeReviewCard({
         domain,
         companyTrack,
         companyName,
+        jdText,
         llmConfig,
       });
       setReview(result);
@@ -239,6 +240,7 @@ export function ResumeReviewCard({
         domain,
         companyTrack,
         companyName,
+        jdText,
         llmConfig,
       });
       const textOut = result.plainText || structuredResumeToText(result.structured);
@@ -548,7 +550,7 @@ export function ResumeReviewCard({
                   type="button"
                   className="btn btn-secondary"
                   onClick={onOpenSettings}
-                  title="Connect your own Gemini, OpenAI, or Claude API key for real AI resume review"
+                  title="Connect a free Gemini, Groq, or OpenRouter key (or OpenAI/Claude) for real AI resume review"
                 >
                   <KeyRound size={14} />
                   Connect AI Key

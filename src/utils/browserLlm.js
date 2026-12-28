@@ -850,11 +850,15 @@ export async function browserReviewResume({
   domain,
   companyTrack,
   companyName = '',
+  jdText = '',
   llmConfig,
 }) {
   const targetCompany = companyName?.trim() || companyTrack?.label || 'Top Product Tech';
   const linksNote = Array.isArray(extractedLinks) && extractedLinks.length
     ? `\n\n=== EXTRACTED EMBEDDED LINKS (DO NOT TREAT AS MISSING!) ===\n${extractedLinks.join('\n')}`
+    : '';
+  const jdNote = String(jdText || '').trim()
+    ? `\n\n=== TARGET JOB DESCRIPTION (CALIBRATE KEYWORDS & FIT AGAINST THIS) ===\n${String(jdText).trim().slice(0, 6000)}`
     : '';
   const systemPrompt = `You are a Principal / Staff Software Engineer reviewing a candidate's resume in a real hiring screen.
 Be candid, sharp, calibrated, and genuinely helpful — just like a senior developer giving honest feedback to a mentee.
@@ -899,7 +903,7 @@ Hiring Style / Company: ${targetCompany}
 Resume File: ${fileName || 'Pasted Resume'}${pageCount ? ` (${pageCount} pages)` : ''}
 
 === RESUME TEXT ===
-${String(resumeText || '').slice(0, 18000)}${linksNote}`;
+${String(resumeText || '').slice(0, 18000)}${linksNote}${jdNote}`;
 
   const { data, provider, model } = await callBrowserLLMJson({
     llmConfig,
@@ -928,11 +932,15 @@ export async function browserImproveResume({
   domain,
   companyTrack,
   companyName = '',
+  jdText = '',
   llmConfig,
 }) {
   const targetCompany = companyName?.trim() || companyTrack?.label || 'Top Product Tech';
   const linksNote = Array.isArray(extractedLinks) && extractedLinks.length
     ? `\n\n=== EXTRACTED EMBEDDED LINKS (KEEP ALL OF THESE VERBATIM!) ===\n${extractedLinks.join('\n')}`
+    : '';
+  const jdNote = String(jdText || '').trim()
+    ? `\n\n=== TARGET JOB DESCRIPTION (PRIORITIZE RELEVANT EXPERIENCE & KEYWORDS WITHOUT FABRICATING!) ===\n${String(jdText).trim().slice(0, 6000)}`
     : '';
   const systemPrompt = `You are a Principal Software Engineer & elite resume editor rewriting a candidate's resume to score as close to 100/100 as possible for ${role?.label || 'SDE'} (${yoe} YoE), Domain: ${domain?.label || 'General SDE'}, Target: ${targetCompany}.
 CRITICAL RULES:
@@ -975,7 +983,7 @@ Hiring Style / Company: ${targetCompany}
 Resume File: ${fileName || 'Pasted Resume'}${pageCount ? ` (${pageCount} pages)` : ''}
 
 === ORIGINAL RESUME ===
-${String(resumeText || '').slice(0, 18000)}${linksNote}`;
+${String(resumeText || '').slice(0, 18000)}${linksNote}${jdNote}`;
 
   const { data, provider, model } = await callBrowserLLMJson({
     llmConfig,

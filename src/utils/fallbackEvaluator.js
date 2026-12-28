@@ -267,7 +267,7 @@ export function localEvaluateRound({
       isCodeRound
         ? 'Walk through one normal case and one edge case with your approach (writing full code is optional).'
         : 'State explicit trade-offs (alternatives rejected + why) to signal stronger engineering judgment.',
-      'Connect a Gemini, OpenAI, or Claude API key in AI Settings for deeper custom approach & code reviews.',
+      'Connect a free Gemini, Groq, or OpenRouter key (or OpenAI/Claude) in AI Settings for deeper custom approach & code reviews.',
     ],
     codeReview: isCodeRound
       ? codeLines > 0
@@ -282,7 +282,7 @@ export function localEvaluateRound({
         : 'Skipped interactive follow-ups. Answering follow-up probes strongly boosts calibration signal.',
     referenceApproach: question?.referenceApproach || '',
     engine: 'rubric-fallback',
-    notice: 'Evaluated using built-in rubric engine. Add a Gemini, OpenAI, or Anthropic API key in AI Settings for live AI code & answer judging.',
+    notice: 'Evaluated using built-in rubric engine. Add a free Gemini, Groq, or OpenRouter key (or OpenAI/Claude) in AI Settings for live AI code & answer judging.',
   };
 }
 

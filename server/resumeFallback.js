@@ -371,7 +371,7 @@ export function fallbackReviewResume({
     missingKeywords: missingSkills.slice(0, 8),
     matchedKeywords: matchedSkills.slice(0, 10),
     engine: 'rubric-fallback',
-    notice: 'Reviewed locally with the built-in senior-dev rubric (no API key required). Connect a Gemini, OpenAI, or Anthropic key in AI Settings for a deep line-by-line AI critique with custom rewrites of your actual bullets.',
+    notice: 'Reviewed locally with the built-in senior-dev rubric (no API key required). Connect a free Gemini, Groq, or OpenRouter key (or OpenAI/Claude) in AI Settings for a deep line-by-line AI critique with custom rewrites of your actual bullets.',
   };
 }
 
@@ -714,7 +714,7 @@ export function fallbackImproveResume({
     afterScore: Math.max(beforeReview.scoreOutOf100, afterReview.scoreOutOf100),
     targetScoreNote: 'Replace any [bracketed] prompts with your true metrics, links, and project outcomes, then click Re-rate to reach 95–100/100.',
     engine: 'rubric-fallback',
-    notice: 'Optimized locally with the built-in ATS & senior-dev rewriter (no API key required). Connect a Gemini, OpenAI, or Anthropic key in AI Settings for deep custom AI rewriting of every bullet.',
+    notice: 'Optimized locally with the built-in ATS & senior-dev rewriter (no API key required). Connect a free Gemini, Groq, or OpenRouter key (or OpenAI/Claude) in AI Settings for deep custom AI rewriting of every bullet.',
   };
 }
 

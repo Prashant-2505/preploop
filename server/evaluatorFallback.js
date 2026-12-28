@@ -275,7 +275,7 @@ export function fallbackEvaluateRound({
     isCodeRound
       ? 'Walk through one normal case and one edge case with your approach (writing full code is optional).'
       : 'State explicit trade-offs (alternatives rejected + why) to signal stronger engineering judgment.',
-    'Connect an LLM API key (Gemini, OpenAI, or Claude) in AI Settings for deeper custom approach & code reviews.',
+    'Connect a free Gemini, Groq, or OpenRouter key (or OpenAI/Claude) in AI Settings for deeper custom approach & code reviews.',
   ];
 
   const codeReview = isCodeRound
@@ -303,7 +303,7 @@ export function fallbackEvaluateRound({
         : 'Skipped interactive follow-ups. Responding to follow-ups strongly boosts your hire calibration signal.',
     referenceApproach: question?.referenceApproach || '',
     engine: 'rubric-fallback',
-    notice: 'Evaluated using built-in rubric engine (no API key configured). Add a Gemini, OpenAI, or Anthropic key in Settings for live AI code & answer judging.',
+    notice: 'Evaluated using built-in rubric engine (no API key configured). Add a free Gemini, Groq, or OpenRouter key (or OpenAI/Claude) in Settings for live AI code & answer judging.',
   };
 }
 

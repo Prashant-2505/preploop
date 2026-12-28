@@ -835,6 +835,7 @@ export default function App() {
             onDismissAiError={() => setBankAiError('')}
             bookmarks={studyState.bookmarks}
             onToggleBookmark={handleToggleBookmark}
+            studyItems={studyState.items}
           />
         </Suspense>
       )}
