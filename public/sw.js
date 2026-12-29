@@ -1,20 +1,19 @@
 /* Minimal offline-friendly service worker for PrepLoop */
-const CACHE_NAME = 'preploop-static-v1';
+const CACHE_NAME = 'preploop-static-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(['./', './favicon.svg', './manifest.json']).catch(() => {}))
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(['./favicon.svg', './manifest.json']).catch(() => {}))
   );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener('fetch', (event) => {
@@ -27,10 +26,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first for navigation/HTML so updates deploy immediately
-  if (req.mode === 'navigate') {
+  // Always network-first for navigation, HTML, and sw.js so updates deploy immediately
+  if (req.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname.endsWith('/sw.js')) {
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'no-store' })
         .then((res) => {
           const copy = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
@@ -41,19 +40,25 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for static built assets
-  event.respondWith(
-    caches.match(req).then((cached) => {
-      const fetchPromise = fetch(req)
-        .then((res) => {
+  // Cache-first for content-hashed Vite assets under /assets/
+  if (url.pathname.includes('/assets/')) {
+    event.respondWith(
+      caches.match(req).then((cached) => {
+        if (cached) return cached;
+        return fetch(req).then((res) => {
           if (res && res.ok) {
             const copy = res.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
           }
           return res;
-        })
-        .catch(() => cached);
-      return cached || fetchPromise;
-    })
+        });
+      })
+    );
+    return;
+  }
+
+  // Network-first for everything else
+  event.respondWith(
+    fetch(req).catch(() => caches.match(req))
   );
 });
