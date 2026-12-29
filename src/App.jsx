@@ -5,6 +5,7 @@ import { AuthButton } from './components/AuthButton';
 import { InterviewRoom } from './components/InterviewRoom';
 import { RoundEvaluation } from './components/RoundEvaluation';
 import { SetupView } from './components/SetupView';
+import { SignInGate } from './components/SignInGate';
 import { getDomainById, getRoleById, getTrackById, ROUND_TYPES } from './data/catalog';
 import { QUESTION_BANK, selectQuestionForRound } from './data/questionBank';
 import { auth, signInWithGoogle, signOutUser } from './firebase';
@@ -226,6 +227,7 @@ export default function App() {
     await signOutUser();
     setSessions([]);
     setActiveSession(null);
+    setSettingsOpen(false);
     setView('setup');
   }, [detachCloudListeners]);
 
@@ -802,8 +804,15 @@ export default function App() {
             id="open-ai-settings-btn"
             type="button"
             className="engine-status-btn"
-            onClick={() => setSettingsOpen(true)}
-            title="Configure live AI API key"
+            onClick={() => {
+              if (!user) {
+                setView('setup');
+                handleSignIn();
+                return;
+              }
+              setSettingsOpen(true);
+            }}
+            title={user ? 'Configure live AI API key' : 'Sign in with Google to configure AI settings'}
           >
             <span className={`status-dot ${isLiveAi ? 'live' : ''}`} />
             <span>{engineLabel}</span>
@@ -826,7 +835,7 @@ export default function App() {
         </nav>
       </header>
 
-      {globalError && (
+      {globalError && user && (
         <div style={{ maxWidth: 1240, margin: '12px auto 0', padding: '0 24px' }}>
           <div className="notice-banner">
             <span>{globalError}</span>
@@ -837,7 +846,34 @@ export default function App() {
         </div>
       )}
 
-      {view === 'setup' && (
+      {!authReady ? (
+        <main className="page-shell" style={{ textAlign: 'center', padding: '96px 24px', color: 'var(--ink-tertiary)' }}>
+          Checking your sign-in status…
+        </main>
+      ) : !user ? (
+        <SignInGate
+          targetLabel={
+            {
+              setup: 'New Mock Loop & Resume Studio',
+              practice: 'Practice Studio (740+ Questions)',
+              explain: 'Visual Explain & Dry-Run Studio',
+              bank: 'Rounds Question Bank',
+              progress: 'Cross-Device Progress Dashboard',
+              history: 'Interview History',
+            }[view] || ''
+          }
+          signingIn={signingIn}
+          authError={authError}
+          fallbackUrl={authFallbackUrl}
+          onSignIn={handleSignIn}
+          onClearError={() => {
+            setAuthError('');
+            setAuthFallbackUrl('');
+          }}
+        />
+      ) : (
+        <>
+          {view === 'setup' && (
         <SetupView
           config={setupConfig}
           onChange={handleSetupChange}
@@ -980,16 +1016,18 @@ export default function App() {
         </Suspense>
       )}
 
-      {settingsOpen && (
-        <Suspense fallback={null}>
-          <SettingsModal
-            open={settingsOpen}
-            onClose={() => setSettingsOpen(false)}
-            llmConfig={llmConfig}
-            onSave={handleSaveLlmConfig}
-            serverHealth={serverHealth}
-          />
-        </Suspense>
+          {settingsOpen && (
+            <Suspense fallback={null}>
+              <SettingsModal
+                open={settingsOpen}
+                onClose={() => setSettingsOpen(false)}
+                llmConfig={llmConfig}
+                onSave={handleSaveLlmConfig}
+                serverHealth={serverHealth}
+              />
+            </Suspense>
+          )}
+        </>
       )}
     </div>
   );
