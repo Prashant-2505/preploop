@@ -10,6 +10,12 @@ import { DSA_EXTRA_PRACTICE_QUESTIONS } from './practiceBankDsaExtra.js';
 import { JAVA_SPRING_EXTRA_PRACTICE_QUESTIONS } from './practiceBankJavaSpringExtra.js';
 import { SYSTEM_EXTRA_PRACTICE_QUESTIONS } from './practiceBankSystemExtra.js';
 import { TECH_PRACTICE_QUESTIONS } from './practiceBankTech.js';
+import { BACKEND_FILL_QUESTIONS } from './practiceFillBackend.js';
+import { DSA_FILL_QUESTIONS } from './practiceFillDsa.js';
+import { HLD_FILL_QUESTIONS } from './practiceFillHld.js';
+import { JAVA_FILL_QUESTIONS } from './practiceFillJava.js';
+import { LLD_FILL_QUESTIONS } from './practiceFillLld.js';
+import { SPRING_FILL_QUESTIONS } from './practiceFillSpring.js';
 
 export const DIFFICULTY_LEVELS = ['Beginner', 'Easy', 'Medium', 'Hard'];
 
@@ -428,10 +434,16 @@ const CORE_PRACTICE_QUESTIONS = [
 export const PRACTICE_QUESTIONS = [
   ...CORE_PRACTICE_QUESTIONS,
   ...DSA_EXTRA_PRACTICE_QUESTIONS,
+  ...DSA_FILL_QUESTIONS,
   ...SYSTEM_EXTRA_PRACTICE_QUESTIONS,
+  ...HLD_FILL_QUESTIONS,
+  ...LLD_FILL_QUESTIONS,
   ...TECH_PRACTICE_QUESTIONS,
   ...JAVA_SPRING_EXTRA_PRACTICE_QUESTIONS,
+  ...JAVA_FILL_QUESTIONS,
+  ...SPRING_FILL_QUESTIONS,
   ...BACKEND_EXTRA_PRACTICE_QUESTIONS,
+  ...BACKEND_FILL_QUESTIONS,
 ];
 
 export function getTopicById(id) {

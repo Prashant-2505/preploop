@@ -138,7 +138,7 @@ export const SYSTEM_EXTRA_PRACTICE_QUESTIONS = [
     topic: 'lld',
     subTopic: 'Creational & Structural Patterns',
     difficulty: 'Beginner',
-    title: 'Factory vs Abstract Factory vs Builder Pattern',
+    title: 'Creational Patterns: Factory vs Abstract Factory vs Builder in Practice',
     prompt: 'When should you pick **Builder** over telescoping constructors, and **Factory Method** over `new ConcreteClass()` scattered across code?',
     askedIn: ['Amazon', 'Atlassian', 'Flipkart', 'Adobe'],
     sourcePlatform: 'GeeksforGeeks',
