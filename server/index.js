@@ -409,7 +409,7 @@ Provide 5 to 6 visualSteps (each with 3-4 concise nodes) so the animation tells 
 
 // Explain any DSA question with deep theory, selectable Brute Force -> Optimal approaches, multi-language code & animated dry runs
 app.post('/api/explain/dsa', async (req, res) => {
-  const { question, focusApproach = '', extraExample = false, llmConfig } = req.body || {};
+  const { question, focusApproach = '', extraExample = false, customInput = '', llmConfig } = req.body || {};
   const cleanQ = String(question || '').trim();
   if (!cleanQ) return res.status(400).json({ ok: false, error: 'Please paste or describe a DSA question.' });
   const config = resolveLLMConfig(llmConfig);
@@ -422,26 +422,28 @@ app.post('/api/explain/dsa', async (req, res) => {
 
   try {
     const cleanFocus = String(focusApproach || '').trim();
+    const cleanCustomInput = String(customInput || '').trim();
     let systemPrompt;
     let userPrompt;
     let maxTokens = 7500;
 
     if (cleanFocus && extraExample) {
       maxTokens = 4500;
-      systemPrompt = `You are a master DSA visual teacher. Generate ONE brand-new tricky/edge-case dry-run example for the specified approach.
+      systemPrompt = `You are a master DSA visual teacher. Execute the specified algorithm carefully by hand and generate ONE exact dry-run example.
 Return STRICT JSON matching this exact object:
 {
   "example": {
-    "label": "Example: Edge Case Name",
-    "inputText": "Compact human-readable input",
-    "outputText": "Expected output",
+    "label": "${cleanCustomInput ? `Custom: ${cleanCustomInput.slice(0, 32).replace(/"/g, "'")}` : 'Example: Edge Case Name'}",
+    "inputText": "${cleanCustomInput ? cleanCustomInput.slice(0, 120).replace(/"/g, "'") : 'Compact human-readable input'}",
+    "outputText": "Exact expected output",
     "visualType": "array | linkedlist",
-    "array": ["compact node labels <= 6 chars or numbers, 3-7 items"],
+    "array": ["compact node labels <= 6 chars or numbers, 3-8 items"],
     "steps": [
       {
+        "actionTitle": "Short 3-5 word step title",
         "line": { "pseudocode": 1, "cpp": 2, "java": 2, "python": 2, "javascript": 2, "go": 2 },
-        "narration": "Clear plain-English explanation of WHAT happens and WHY",
-        "pointers": { "pA": 0 },
+        "narration": "Clear plain-English explanation of WHAT happens and WHY using exact live values",
+        "pointers": { "i": 0 },
         "states": { "0": "active" },
         "vars": { "step": "value" },
         "auxTitle": "HashMap / Stack / Note",
@@ -450,8 +452,10 @@ Return STRICT JSON matching this exact object:
     ]
   }
 }
-Provide 6-9 accurate steps. Use ONLY states: "active", "visited", "match", "discard". Use pointer value "null" (or -1) if a pointer reached null/end.`;
-      userPrompt = `Problem: ${cleanQ}\nApproach: ${cleanFocus}\n\nGenerate one new distinct edge-case dry-run example with 6-9 detailed steps.`;
+Provide 6-10 accurate steps. Every variable and pointer MUST match the narration strictly. Use ONLY states: "active", "visited", "match", "discard". Use pointer value "null" if a pointer hit null/end.`;
+      userPrompt = cleanCustomInput
+        ? `Problem: ${cleanQ}\nApproach: ${cleanFocus}\nUser Custom Input: ${cleanCustomInput}\n\nTrace this EXACT custom input step-by-step with 6-10 accurate frames.`
+        : `Problem: ${cleanQ}\nApproach: ${cleanFocus}\n\nGenerate one new distinct edge-case dry-run example with 6-9 detailed steps.`;
     } else if (cleanFocus) {
       maxTokens = 6500;
       systemPrompt = `You are a master DSA visual teacher. Produce a DEEP, complete explanation, 6-language code, and 2 animated dry-run examples for ONE specific approach to a DSA problem.

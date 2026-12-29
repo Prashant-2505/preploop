@@ -167,6 +167,7 @@ function normalizeStep(rawStep, idx, baseArray) {
   }
 
   return {
+    ...(s.actionTitle ? { actionTitle: String(s.actionTitle).trim() } : {}),
     line: normalizeLineMap(s.line ?? s.lineNumber ?? s.lines, idx + 1),
     narration: String(s.narration || s.description || s.explanation || s.message || s.text || s.action || `Step ${idx + 1}`).trim(),
     ...(Array.isArray(s.array) ? { array: s.array.slice(0, 14) } : baseArray.length ? {} : {}),

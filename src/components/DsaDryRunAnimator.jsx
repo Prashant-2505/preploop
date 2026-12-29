@@ -7,20 +7,24 @@ import {
   Layers,
   ListChecks,
   Pause,
+  Pencil,
   Play,
   Plus,
   RotateCcw,
   Rows2,
   Sparkles,
   Table2,
+  X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { EXPLAIN_CODE_LANGS } from '../data/explainOfflineDsa';
+import { getCustomRunnerConfig } from '../utils/dsaTraceEngines';
+import { LinkedListYStage } from './LinkedListYStage';
 
 const SPEEDS = [
   { label: '0.5×', ms: 3200 },
-  { label: '1×', ms: 1800 },
-  { label: '1.5×', ms: 1150 },
+  { label: '1×', ms: 1900 },
+  { label: '1.5×', ms: 1200 },
   { label: '2×', ms: 750 },
 ];
 
@@ -87,8 +91,21 @@ export function DsaDryRunAnimator({
       ? Math.min(Math.max(0, selectedApproachIdx), approaches.length - 1)
       : 0;
   const activeApproach = approaches[safeApIdx] || null;
+  const runnerConfig = useMemo(() => getCustomRunnerConfig(lesson?.id), [lesson?.id]);
 
-  // Pick code & examples for the selected approach; fall back gracefully only for the optimal approach
+  // Custom user examples generated locally via deterministic engines (keyed by approach index)
+  const [customExamplesByAp, setCustomExamplesByAp] = useState({});
+  const [showCustomForm, setShowCustomForm] = useState(false);
+  const [customFields, setCustomFields] = useState(() => {
+    const init = {};
+    (runnerConfig?.fields || []).forEach((f) => {
+      init[f.key] = f.defaultVal || '';
+    });
+    return init;
+  });
+  const [customAiInput, setCustomAiInput] = useState('');
+  const [customError, setCustomError] = useState('');
+
   const isLastApproach = approaches.length === 0 || safeApIdx === approaches.length - 1;
   const approachCode = useMemo(() => {
     if (hasAnyCode(activeApproach?.code)) return activeApproach.code;
@@ -96,7 +113,7 @@ export function DsaDryRunAnimator({
     return {};
   }, [activeApproach, isLastApproach, lesson]);
 
-  const examples = useMemo(() => {
+  const baseExamples = useMemo(() => {
     if (Array.isArray(activeApproach?.examples) && activeApproach.examples.length > 0) {
       return activeApproach.examples;
     }
@@ -106,14 +123,23 @@ export function DsaDryRunAnimator({
     return [];
   }, [activeApproach, isLastApproach, lesson]);
 
+  const examples = useMemo(
+    () => [...baseExamples, ...(customExamplesByAp[safeApIdx] || [])],
+    [baseExamples, customExamplesByAp, safeApIdx]
+  );
+
   const [exIdx, setExIdx] = useState(0);
   const [stepIdx, setStepIdx] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speedIdx, setSpeedIdx] = useState(1);
   const [lang, setLang] = useState('pseudocode');
   const [copied, setCopied] = useState(false);
-  const [layout, setLayout] = useState('split'); // 'split' | 'stack'
+  const [layout, setLayout] = useState(() =>
+    lesson?.id === 'dsa-intersection-ll' ? 'stack' : 'split'
+  ); // 'split' | 'stack'
   const [viewMode, setViewMode] = useState('visual'); // 'visual' | 'table'
+
+  const codeScrollRef = useRef(null);
 
   const safeExIdx = Math.min(Math.max(0, exIdx), Math.max(0, examples.length - 1));
   const example = examples[safeExIdx] || null;
@@ -152,6 +178,22 @@ export function DsaDryRunAnimator({
       : step?.line?.[lang] ?? step?.line?.pseudocode ?? 0;
   const activeLineNum = Math.min(Math.max(0, Number(activeLineRaw) || 0), codeLines.length);
 
+  // Smoothly scroll ONLY the code panel to keep active highlighted line visible
+  useEffect(() => {
+    const container = codeScrollRef.current;
+    if (!container || !activeLineNum) return;
+    const lineEl = container.querySelector(`[data-line="${activeLineNum}"]`);
+    if (!lineEl) return;
+    const top = lineEl.offsetTop;
+    const bottom = top + lineEl.offsetHeight;
+    if (top < container.scrollTop + 24 || bottom > container.scrollTop + container.clientHeight - 24) {
+      container.scrollTo({
+        top: Math.max(0, top - container.clientHeight / 2 + 12),
+        behavior: 'smooth',
+      });
+    }
+  }, [activeLineNum, lang, safeApIdx, safeExIdx]);
+
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(codeString);
@@ -166,7 +208,54 @@ export function DsaDryRunAnimator({
     setPlaying(false);
     setExIdx(0);
     setStepIdx(0);
+    setCustomError('');
     onSelectApproach?.(idx);
+  };
+
+  const handleRunCustomExample = async (e) => {
+    e?.preventDefault?.();
+    setCustomError('');
+    if (runnerConfig) {
+      try {
+        const generated = runnerConfig.run(customFields, safeApIdx);
+        if (!generated || !generated.steps?.length) {
+          setCustomError('Could not generate steps for those inputs. Check your numbers and try again.');
+          return;
+        }
+        const tagged = { ...generated, isExactTrace: true };
+        const nextIndex = baseExamples.length + (customExamplesByAp[safeApIdx]?.length || 0);
+        setCustomExamplesByAp((prev) => ({
+          ...prev,
+          [safeApIdx]: [...(prev[safeApIdx] || []), tagged],
+        }));
+        setPlaying(false);
+        setExIdx(nextIndex);
+        setStepIdx(0);
+        setViewMode('visual');
+        setShowCustomForm(false);
+      } catch (err) {
+        setCustomError(err?.message || 'Invalid input format.');
+      }
+      return;
+    }
+
+    // Custom AI problem fallback
+    const clean = customAiInput.trim();
+    if (!clean) {
+      setCustomError('Enter an input example first, e.g. nums = [3, 1, 4, 2], k = 5');
+      return;
+    }
+    if (!isLiveAi || !onGenerateExtraExample) {
+      setCustomError('Connect a free AI key in Settings to dry-run custom inputs on AI-generated problems.');
+      return;
+    }
+    const ok = await onGenerateExtraExample(safeApIdx, clean);
+    if (ok) {
+      setCustomAiInput('');
+      setShowCustomForm(false);
+      setPlaying(false);
+      setStepIdx(0);
+    }
   };
 
   const handleKeyDown = (e) => {
@@ -192,11 +281,14 @@ export function DsaDryRunAnimator({
     }
   };
 
-  const isLinkedList =
-    example?.visualType === 'linkedlist' ||
-    /linked\s*list/i.test(lesson?.title || '') ||
-    (Array.isArray(example?.array) &&
-      example.array.some((x) => typeof x === 'string' && /->|→|^[A-Z]\d\(/i.test(x)));
+  const isYLinkedList = Boolean(step?.yState || example?.visualType === 'y-linkedlist');
+  const isFlatLinkedList =
+    !isYLinkedList &&
+    (example?.visualType === 'linkedlist' ||
+      (Array.isArray(example?.array) &&
+        example.array.some((x) => typeof x === 'string' && /->|→|^[A-Z]\d\(/i.test(x))));
+
+  const isExactEngine = Boolean(example?.isExactTrace || step?.yState || (runnerConfig && !lesson?.generatedByAi));
 
   const displayArray = Array.isArray(step?.array)
     ? step.array
@@ -207,19 +299,21 @@ export function DsaDryRunAnimator({
   const pointersByIdx = {};
   const nullPointers = [];
   const otherPointers = [];
-  Object.entries(step?.pointers || {}).forEach(([name, idx]) => {
-    if (idx === 'null' || idx === null || idx === undefined || idx === -1) {
-      nullPointers.push(name);
-    } else if (typeof idx === 'number' && idx >= 0 && idx < displayArray.length) {
-      if (!pointersByIdx[idx]) pointersByIdx[idx] = [];
-      pointersByIdx[idx].push(name);
-    } else if (typeof idx === 'string' && idx.trim()) {
-      otherPointers.push(`${name}: ${idx}`);
-    }
-  });
+  if (!isYLinkedList) {
+    Object.entries(step?.pointers || {}).forEach(([name, idx]) => {
+      if (idx === 'null' || idx === null || idx === undefined || idx === -1) {
+        nullPointers.push(name);
+      } else if (typeof idx === 'number' && idx >= 0 && idx < displayArray.length) {
+        if (!pointersByIdx[idx]) pointersByIdx[idx] = [];
+        pointersByIdx[idx].push(name);
+      } else if (typeof idx === 'string' && idx.trim()) {
+        otherPointers.push(`${name}: ${idx}`);
+      }
+    });
+  }
 
   const hasStepData = Boolean(example && step);
-  const canShowNullSlot = isLinkedList || nullPointers.length > 0;
+  const canShowNullSlot = isFlatLinkedList || nullPointers.length > 0;
 
   return (
     <section
@@ -282,7 +376,7 @@ export function DsaDryRunAnimator({
                 Time: <code>{activeApproach.time}</code> · Space: <code>{activeApproach.space}</code>
               </span>
             </div>
-            {isLiveAi && onGenerateApproachDryRun && (
+            {isLiveAi && onGenerateApproachDryRun && !runnerConfig && (
               <button
                 id="dsa-regenerate-approach-btn"
                 type="button"
@@ -331,7 +425,7 @@ export function DsaDryRunAnimator({
         </div>
       )}
 
-      {/* 3. If selected approach does not yet have its own dry run, show helpful CTA */}
+      {/* 3. Empty Approach CTA */}
       {!hasStepData && (
         <div className="dsa-empty-approach-box">
           <p style={{ margin: 0, fontSize: 13.5, color: 'var(--ink-primary)' }}>
@@ -340,7 +434,7 @@ export function DsaDryRunAnimator({
           <p style={{ margin: '4px 0 12px', fontSize: 12.5, color: 'var(--ink-secondary)' }}>
             {isLiveAi
               ? 'Generate dedicated 6-language code + 2 animated dry-run examples for this exact approach in one click.'
-              : 'Connect a free Gemini, Groq, or OpenRouter key in AI Settings to generate a live dry run for this approach — or switch to the Optimal tab to animate immediately.'}
+              : 'Connect a free Gemini, Groq, or OpenRouter key in AI Settings to generate a live dry run for this approach — or switch to another tab to animate immediately.'}
           </p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
             {isLiveAi && onGenerateApproachDryRun && (
@@ -367,7 +461,7 @@ export function DsaDryRunAnimator({
         </div>
       )}
 
-      {/* 4. Dry-Run Examples + View/Layout Controls */}
+      {/* 4. Dry-Run Examples + Custom Input Runner + View/Layout Controls */}
       {hasStepData && (
         <>
           <div className="dsa-ex-bar">
@@ -384,7 +478,16 @@ export function DsaDryRunAnimator({
                   {ex.label || `Example ${i + 1}`}
                 </button>
               ))}
-              {isLiveAi && onGenerateExtraExample && (
+              <button
+                id="dsa-custom-input-toggle-btn"
+                type="button"
+                className={`bank-cat-pill dsa-add-ex-pill ${showCustomForm ? 'active' : ''}`}
+                onClick={() => { setShowCustomForm((s) => !s); setCustomError(''); }}
+              >
+                {showCustomForm ? <X size={12} /> : <Pencil size={12} />}
+                {showCustomForm ? 'Close' : 'Try Your Own Example'}
+              </button>
+              {isLiveAi && onGenerateExtraExample && !runnerConfig && (
                 <button
                   id="dsa-add-example-btn"
                   type="button"
@@ -393,7 +496,7 @@ export function DsaDryRunAnimator({
                   disabled={extraExampleLoading}
                 >
                   <Plus size={12} />
-                  {extraExampleLoading ? 'Adding…' : 'New Edge Case'}
+                  {extraExampleLoading ? 'Adding…' : 'AI Edge Case'}
                 </button>
               )}
             </div>
@@ -405,7 +508,6 @@ export function DsaDryRunAnimator({
                   type="button"
                   className={`dsa-seg-btn ${viewMode === 'visual' ? 'active' : ''}`}
                   onClick={() => setViewMode('visual')}
-                  title="Animated step visualizer"
                 >
                   <ListChecks size={13} /> Visual
                 </button>
@@ -414,7 +516,6 @@ export function DsaDryRunAnimator({
                   type="button"
                   className={`dsa-seg-btn ${viewMode === 'table' ? 'active' : ''}`}
                   onClick={() => setViewMode('table')}
-                  title="View all steps in a trace table"
                 >
                   <Table2 size={13} /> Trace Table
                 </button>
@@ -444,10 +545,77 @@ export function DsaDryRunAnimator({
             </div>
           </div>
 
+          {/* Inline Custom Example Runner Form */}
+          {showCustomForm && (
+            <form id="dsa-custom-example-form" className="dsa-custom-form" onSubmit={handleRunCustomExample}>
+              <div className="dsa-custom-form-head">
+                <strong>{runnerConfig ? runnerConfig.label : 'Dry-Run Your Own Input (Live AI)'}</strong>
+                <span className="dsa-hint-inline">
+                  {runnerConfig
+                    ? 'Runs our exact JavaScript tracer — 100% accurate, zero API key needed.'
+                    : 'Sends your exact input to your connected AI model to trace step-by-step.'}
+                </span>
+              </div>
+              {runnerConfig ? (
+                <div className="dsa-custom-fields-grid">
+                  {runnerConfig.fields.map((f) => (
+                    <label key={f.key} className="dsa-custom-field">
+                      <span className="spec-label" style={{ margin: 0 }}>{f.label}</span>
+                      <input
+                        id={`dsa-custom-field-${f.key}`}
+                        type="text"
+                        className="form-input"
+                        style={{ fontSize: 13, padding: '7px 10px', fontFamily: 'var(--font-mono)' }}
+                        placeholder={f.placeholder}
+                        value={customFields[f.key] ?? ''}
+                        onChange={(e) => setCustomFields((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                      />
+                    </label>
+                  ))}
+                </div>
+              ) : (
+                <input
+                  id="dsa-custom-ai-input"
+                  type="text"
+                  className="form-input"
+                  style={{ fontSize: 13, fontFamily: 'var(--font-mono)' }}
+                  placeholder="e.g. nums = [3, 1, 4, 1, 5], k = 2"
+                  value={customAiInput}
+                  onChange={(e) => setCustomAiInput(e.target.value)}
+                />
+              )}
+              {customError && <div className="dsa-custom-err">{customError}</div>}
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowCustomForm(false)}>
+                  Cancel
+                </button>
+                <button
+                  id="dsa-run-custom-btn"
+                  type="submit"
+                  className="btn btn-primary btn-sm"
+                  disabled={extraExampleLoading}
+                >
+                  <Play size={12} />
+                  {extraExampleLoading ? 'Tracing…' : 'Run My Example'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* I/O Summary Bar + Honest Engine Badge */}
           <div className="dsa-io-summary">
             <span className="dsa-io-item"><strong>In:</strong> <code>{example.inputText}</code></span>
             <span className="dsa-io-item"><strong>Out:</strong> <code>{example.outputText}</code></span>
-            <span className="dsa-io-kbd">Tip: use ← / → and Space to step</span>
+            <span
+              className={`dsa-engine-pill ${isExactEngine ? 'is-exact' : 'is-ai'}`}
+              title={
+                isExactEngine
+                  ? 'Every step, pointer, variable, and line highlight was executed deterministically by PrepLoop’s JS tracer.'
+                  : 'AI-generated frames: smaller/free models can occasionally misalign line numbers or pointers. Use a frontier model (Gemini Pro / GPT-4o / Claude) for higher accuracy.'
+              }
+            >
+              {isExactEngine ? '✓ Exact Code Tracer' : 'AI-Generated Trace'}
+            </span>
           </div>
 
           {/* 5A. TRACE TABLE VIEW */}
@@ -458,7 +626,7 @@ export function DsaDryRunAnimator({
                   <tr>
                     <th>#</th>
                     <th>Line</th>
-                    <th>Pointers</th>
+                    <th>Step</th>
                     <th>Variables</th>
                     <th>{step.auxTitle || 'State'}</th>
                     <th>What Happened</th>
@@ -471,9 +639,6 @@ export function DsaDryRunAnimator({
                       typeof st?.line === 'number'
                         ? st.line
                         : st?.line?.[lang] ?? st?.line?.pseudocode ?? '-';
-                    const ptrText = Object.entries(st.pointers || {})
-                      .map(([k, v]) => `${k}=${v}`)
-                      .join(', ') || '—';
                     const varText = Object.entries(st.vars || {})
                       .map(([k, v]) => `${k}=${String(v)}`)
                       .join(', ') || '—';
@@ -489,9 +654,9 @@ export function DsaDryRunAnimator({
                       >
                         <td className="mono">{idx + 1}</td>
                         <td className="mono">L{lineNo}</td>
-                        <td className="mono">{ptrText}</td>
-                        <td className="mono">{varText}</td>
-                        <td className="mono">{auxText}</td>
+                        <td><strong>{st.actionTitle || `Step ${idx + 1}`}</strong></td>
+                        <td className="mono-wrap">{varText}</td>
+                        <td className="mono-wrap">{auxText}</td>
                         <td>{renderSimpleInline(st.narration)}</td>
                       </tr>
                     );
@@ -504,18 +669,18 @@ export function DsaDryRunAnimator({
           {/* 5B. ANIMATED VISUAL + CODE SPLIT */}
           {viewMode === 'visual' && (
             <div className={`dsa-animator-grid ${layout === 'stack' ? 'is-stacked' : ''}`}>
-              {/* Left: Visual Array/Linked-List + Pointers + Variables + Aux Structure */}
+              {/* Left: Visual Stage + Clear Step Narration + Variables + Controls */}
               <div className="dsa-visual-pane">
                 <div className="dsa-pane-head">
                   <span className="spec-label" style={{ margin: 0 }}>
-                    {isLinkedList ? 'Linked List Dry Run' : 'Visual Dry Run'}
+                    {isYLinkedList ? 'Y-Shaped Linked Lists' : isFlatLinkedList ? 'Linked List Dry Run' : 'Visual Dry Run'}
                   </span>
                   <span className="dsa-step-counter">
-                    Step {safeStepIdx + 1} / {steps.length}
+                    Step {safeStepIdx + 1} / {steps.length} · ← / → / Space
                   </span>
                 </div>
 
-                {/* Clickable Step Jump Dots */}
+                {/* Step Jump Progress Bar */}
                 <div className="dsa-step-dots" role="group" aria-label="Jump to dry-run step">
                   {steps.map((_, i) => (
                     <button
@@ -529,65 +694,68 @@ export function DsaDryRunAnimator({
                   ))}
                 </div>
 
-                {/* Animated Cells / Linked-List Nodes */}
-                {displayArray.length > 0 && (
-                  <div className="dsa-array-scroll">
-                    <div
-                      className={`dsa-array-row ${isLinkedList ? 'is-linkedlist' : ''}`}
-                      role="list"
-                      aria-label={isLinkedList ? 'Animated linked list nodes' : 'Animated array elements'}
-                    >
-                      {displayArray.map((val, idx) => {
-                        const cellState = step.states?.[idx] || step.states?.[String(idx)] || 'idle';
-                        const ptrs = pointersByIdx[idx] || [];
-                        return (
-                          <div key={idx} className="dsa-node-segment" role="listitem">
+                {/* Stage: True Y-Shaped Linked List OR Array/Flat Cells */}
+                {isYLinkedList ? (
+                  <LinkedListYStage yState={step.yState} />
+                ) : (
+                  displayArray.length > 0 && (
+                    <div className="dsa-array-scroll">
+                      <div
+                        className={`dsa-array-row ${isFlatLinkedList ? 'is-linkedlist' : ''}`}
+                        role="list"
+                        aria-label="Animated elements"
+                      >
+                        {displayArray.map((val, idx) => {
+                          const cellState = step.states?.[idx] || step.states?.[String(idx)] || 'idle';
+                          const ptrs = pointersByIdx[idx] || [];
+                          return (
+                            <div key={idx} className="dsa-node-segment" role="listitem">
+                              <div className="dsa-cell-wrap">
+                                <div className="dsa-ptr-slot">
+                                  {ptrs.map((p) => (
+                                    <span key={p} className={`dsa-ptr-badge ${pointerColorClass(p)}`}>
+                                      {p} ↓
+                                    </span>
+                                  ))}
+                                </div>
+                                <div
+                                  className={`dsa-cell state-${cellState} ${String(val).length > 4 ? 'is-wide' : ''}`}
+                                  title={String(val)}
+                                >
+                                  {String(val)}
+                                </div>
+                                <span className="dsa-cell-idx">{isFlatLinkedList ? `node ${idx}` : idx}</span>
+                              </div>
+                              {isFlatLinkedList && idx < displayArray.length - 1 && (
+                                <span className="dsa-ll-arrow" aria-hidden="true">→</span>
+                              )}
+                            </div>
+                          );
+                        })}
+
+                        {canShowNullSlot && (
+                          <div className="dsa-node-segment">
+                            {isFlatLinkedList && displayArray.length > 0 && (
+                              <span className="dsa-ll-arrow" aria-hidden="true">→</span>
+                            )}
                             <div className="dsa-cell-wrap">
                               <div className="dsa-ptr-slot">
-                                {ptrs.map((p) => (
+                                {nullPointers.map((p) => (
                                   <span key={p} className={`dsa-ptr-badge ${pointerColorClass(p)}`}>
                                     {p} ↓
                                   </span>
                                 ))}
                               </div>
-                              <div
-                                className={`dsa-cell state-${cellState} ${String(val).length > 4 ? 'is-wide' : ''}`}
-                                title={String(val)}
-                              >
-                                {String(val)}
+                              <div className={`dsa-cell dsa-cell-null ${nullPointers.length > 0 ? 'state-active' : ''}`}>
+                                null
                               </div>
-                              <span className="dsa-cell-idx">{isLinkedList ? `node ${idx}` : idx}</span>
+                              <span className="dsa-cell-idx">end</span>
                             </div>
-                            {isLinkedList && idx < displayArray.length - 1 && (
-                              <span className="dsa-ll-arrow" aria-hidden="true">→</span>
-                            )}
                           </div>
-                        );
-                      })}
-
-                      {/* Dedicated null tray for linked-list / out-of-range pointers */}
-                      {canShowNullSlot && (
-                        <div className="dsa-node-segment">
-                          {isLinkedList && displayArray.length > 0 && (
-                            <span className="dsa-ll-arrow" aria-hidden="true">→</span>
-                          )}
-                          <div className="dsa-cell-wrap">
-                            <div className="dsa-ptr-slot">
-                              {nullPointers.map((p) => (
-                                <span key={p} className={`dsa-ptr-badge ${pointerColorClass(p)}`}>
-                                  {p} ↓
-                                </span>
-                              ))}
-                            </div>
-                            <div className={`dsa-cell dsa-cell-null ${nullPointers.length > 0 ? 'state-active' : ''}`}>
-                              null
-                            </div>
-                            <span className="dsa-cell-idx">end</span>
-                          </div>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </div>
-                  </div>
+                  )
                 )}
 
                 {otherPointers.length > 0 && (
@@ -600,18 +768,22 @@ export function DsaDryRunAnimator({
 
                 {/* Legend */}
                 <div className="dsa-legend">
-                  <span><i className="leg-dot active" /> Inspecting</span>
+                  <span><i className="leg-dot active" /> Active</span>
                   <span><i className="leg-dot match" /> Match / Best</span>
-                  <span><i className="leg-dot visited" /> Visited</span>
-                  <span><i className="leg-dot discard" /> Skipped</span>
+                  <span><i className="leg-dot visited" /> Saved / Visited</span>
+                  <span><i className="leg-dot discard" /> Skipped / Done</span>
                 </div>
 
-                {/* Narration Callout */}
-                <div id="dsa-step-narration" className="explain-stage-caption" style={{ margin: 0 }}>
-                  {renderSimpleInline(step.narration)}
+                {/* Clear Headline + Plain-English Narration */}
+                <div id="dsa-step-narration" className="dsa-narration-card">
+                  <div className="dsa-narration-head">
+                    <span className="dsa-step-pill">Step {safeStepIdx + 1}</span>
+                    <strong>{step.actionTitle || `Executing Line ${activeLineNum || '—'}`}</strong>
+                  </div>
+                  <p className="dsa-narration-body">{renderSimpleInline(step.narration)}</p>
                 </div>
 
-                {/* Variables (with diff highlight!) + Auxiliary Structure */}
+                {/* Variables (with old -> new diff!) + Auxiliary Structure */}
                 <div className="dsa-state-grid">
                   <div className="dsa-mini-box">
                     <span className="spec-label">Live Variables</span>
@@ -619,10 +791,14 @@ export function DsaDryRunAnimator({
                       {Object.entries(step.vars || {}).length > 0 ? (
                         Object.entries(step.vars || {}).map(([k, v]) => {
                           const prevVal = prevStep?.vars?.[k];
-                          const changed = prevStep && String(prevVal) !== String(v);
+                          const changed = prevStep && prevVal !== undefined && String(prevVal) !== String(v);
                           return (
                             <span key={k} className={`dsa-var-chip ${changed ? 'is-changed' : ''}`}>
-                              <span className="dsa-var-k">{k}:</span> <strong>{String(v)}</strong>
+                              <span className="dsa-var-k">{k}:</span>{' '}
+                              {changed && (
+                                <span className="dsa-var-old">{String(prevVal)} → </span>
+                              )}
+                              <strong>{String(v)}</strong>
                             </span>
                           );
                         })
@@ -746,7 +922,13 @@ export function DsaDryRunAnimator({
                 </div>
 
                 {codeLines.length > 0 ? (
-                  <div id="dsa-highlighted-code" className="dsa-code-lines" role="region" aria-label="Highlighted code execution">
+                  <div
+                    ref={codeScrollRef}
+                    id="dsa-highlighted-code"
+                    className="dsa-code-lines"
+                    role="region"
+                    aria-label="Highlighted code execution"
+                  >
                     <div className="dsa-code-lines-inner">
                       {codeLines.map((lineText, idx) => {
                         const lineNo = idx + 1;

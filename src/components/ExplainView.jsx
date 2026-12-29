@@ -268,9 +268,9 @@ export function ExplainView({ llmConfig, isLiveAi, onOpenSettings }) {
     }
   };
 
-  const handleGenerateExtraExample = async (apIdx) => {
+  const handleGenerateExtraExample = async (apIdx, customInput = '') => {
     const ap = activeLesson?.approaches?.[apIdx];
-    if (!ap || !isLiveAi) return;
+    if (!ap || !isLiveAi) return false;
     setDsaError('');
     setExtraExampleLoading(true);
     try {
@@ -278,6 +278,7 @@ export function ExplainView({ llmConfig, isLiveAi, onOpenSettings }) {
         question: activeLesson.title,
         focusApproach: ap.name,
         extraExample: true,
+        customInput,
         llmConfig,
       });
       const newEx = normalizeSingleExample(
@@ -298,8 +299,10 @@ export function ExplainView({ llmConfig, isLiveAi, onOpenSettings }) {
       const updatedLesson = { ...activeLesson, approaches: updatedApproaches };
       activateLesson(updatedLesson, apIdx);
       upsertHistory(updatedLesson);
+      return true;
     } catch (err) {
       setDsaError(formatFriendlyAiError(err, 'Could not generate a new edge-case example right now.'));
+      return false;
     } finally {
       setExtraExampleLoading(false);
     }

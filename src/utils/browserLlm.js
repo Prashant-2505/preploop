@@ -743,19 +743,22 @@ Provide 5 to 6 visualSteps (each with 3-4 concise nodes) so the animation tells 
   };
 }
 
-export async function browserExplainDsa({ question, focusApproach = '', extraExample = false, llmConfig }) {
+export async function browserExplainDsa({ question, focusApproach = '', extraExample = false, customInput = '', llmConfig }) {
   const cleanQ = String(question || '').trim();
   const cleanFocus = String(focusApproach || '').trim();
+  const cleanCustomInput = String(customInput || '').trim();
   let systemPrompt;
   let userPrompt;
   let maxTokens = 7500;
 
   if (cleanFocus && extraExample) {
     maxTokens = 4500;
-    systemPrompt = `You are a master DSA visual teacher. Generate ONE brand-new tricky/edge-case dry-run example for the specified approach.
-Return STRICT JSON: { "example": { "label": "Example: Edge Case", "inputText": "...", "outputText": "...", "visualType": "array | linkedlist", "array": [1,2,3], "steps": [{ "line": { "pseudocode": 1, "cpp": 2, "java": 2, "python": 2, "javascript": 2, "go": 2 }, "narration": "...", "pointers": { "i": 0 }, "states": { "0": "active" }, "vars": { "i": 0 }, "auxTitle": "State", "auxItems": ["item"] }] } }
-Provide 6-9 accurate steps. Use ONLY states: "active", "visited", "match", "discard".`;
-    userPrompt = `Problem: ${cleanQ}\nApproach: ${cleanFocus}\n\nGenerate one new distinct edge-case dry-run example with 6-9 detailed steps.`;
+    systemPrompt = `You are a master DSA visual teacher. Trace the specified algorithm accurately by hand and generate ONE exact dry-run example.
+Return STRICT JSON: { "example": { "label": "Example", "inputText": "...", "outputText": "...", "visualType": "array | linkedlist", "array": [1,2,3], "steps": [{ "actionTitle": "Short title", "line": { "pseudocode": 1, "cpp": 2, "java": 2, "python": 2, "javascript": 2, "go": 2 }, "narration": "...", "pointers": { "i": 0 }, "states": { "0": "active" }, "vars": { "i": 0 }, "auxTitle": "State", "auxItems": ["item"] }] } }
+Provide 6-10 accurate steps. Every variable and pointer MUST match the narration. Use ONLY states: "active", "visited", "match", "discard".`;
+    userPrompt = cleanCustomInput
+      ? `Problem: ${cleanQ}\nApproach: ${cleanFocus}\nUser Custom Input: ${cleanCustomInput}\n\nTrace this EXACT custom input step-by-step with 6-10 accurate frames.`
+      : `Problem: ${cleanQ}\nApproach: ${cleanFocus}\n\nGenerate one new distinct edge-case dry-run example with 6-9 detailed steps.`;
   } else if (cleanFocus) {
     maxTokens = 6500;
     systemPrompt = `You are a master DSA visual teacher. Produce a DEEP explanation, 6-language code, and 2 animated dry-run examples for ONE specific approach.
