@@ -864,6 +864,7 @@ export default function App() {
         <Suspense fallback={<div className="page-shell" style={{ textAlign: 'center', color: 'var(--ink-tertiary)' }}>Loading question bank…</div>}>
           <RoundBankView
             onPracticeQuestion={handlePracticeQuestion}
+            onOpenPractice={() => setView('practice')}
             isLiveAi={isLiveAi}
             onGenerateSingleAi={handleGenerateSingleAi}
             generatingAi={starting}

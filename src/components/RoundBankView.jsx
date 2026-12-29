@@ -10,6 +10,7 @@ import { INTERVIEW_SOURCES } from '../data/sources';
 
 export function RoundBankView({
   onPracticeQuestion,
+  onOpenPractice,
   isLiveAi,
   onGenerateSingleAi,
   generatingAi,
@@ -79,6 +80,40 @@ export function RoundBankView({
           Glassdoor, TeamBlind, Reddit, HelloInterview &amp; GreatFrontEnd).
         </p>
       </header>
+
+      {onOpenPractice && (
+        <div
+          id="bank-to-practice-banner"
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 12,
+            flexWrap: 'wrap',
+            padding: '12px 16px',
+            marginBottom: 18,
+            borderRadius: 'var(--radius-md)',
+            background: 'rgba(15, 118, 110, 0.06)',
+            border: '1px solid rgba(15, 118, 110, 0.22)',
+          }}
+        >
+          <div style={{ fontSize: 13.5, color: 'var(--ink-primary)' }}>
+            <strong>Looking for the 740 topic-wise questions?</strong>{' '}
+            <span style={{ color: 'var(--ink-secondary)' }}>
+              Practice 10 questions per sub-topic across DSA, HLD, LLD, Java, Spring Boot &amp; Backend (74 sub-topics · Beginner → Hard).
+            </span>
+          </div>
+          <button
+            id="bank-open-practice-btn"
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={onOpenPractice}
+          >
+            Open Practice (740)
+            <ArrowRight size={14} />
+          </button>
+        </div>
+      )}
 
       {/* Round Category Tabs */}
       <div className="bank-cat-row" role="tablist" aria-label="Round categories">
