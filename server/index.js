@@ -377,7 +377,7 @@ Return STRICT JSON matching this exact schema:
 }
 Provide 4 to 6 visualSteps (each with 3-4 nodes) so the animation tells a clear story.`;
 
-    const { data } = await callLLMJson({
+    const data = await callLLMJson({
       config,
       systemPrompt,
       userPrompt: `Teach me this topic deeply in very simple plain English with a real-world analogy, step-by-step animated diagram, interview traps, and multi-language code:\n\nTopic: ${cleanTopic}`,
@@ -457,7 +457,7 @@ Return STRICT JSON with this EXACT top-level structure (do NOT wrap inside "less
 }
 Keep arrays 3-6 elements, produce 2 distinct examples, 4-5 concise steps per example, and state values ONLY from: "active", "visited", "match", "discard".`;
 
-    const { data } = await callLLMJson({
+    const data = await callLLMJson({
       config,
       systemPrompt,
       userPrompt: `Explain and animate a dry run (Brute Force to Optimal + 6 languages + 2 examples with steps) for this DSA problem:\n\n${cleanQ}`,
