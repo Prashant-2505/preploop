@@ -65,7 +65,11 @@ export function DsaDryRunAnimator({ lesson }) {
 
   const codeString = lesson?.code?.[lang] || lesson?.code?.pseudocode || lesson?.code?.javascript || '';
   const codeLines = useMemo(() => String(codeString).split('\n'), [codeString]);
-  const activeLineNum = Number(step?.line?.[lang] || step?.line?.pseudocode || 0);
+  const activeLineRaw =
+    typeof step?.line === 'number'
+      ? step.line
+      : step?.line?.[lang] ?? step?.line?.pseudocode ?? 0;
+  const activeLineNum = Math.min(Math.max(0, Number(activeLineRaw) || 0), codeLines.length);
 
   const handleCopy = async () => {
     try {

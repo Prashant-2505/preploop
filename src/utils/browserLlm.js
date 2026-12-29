@@ -725,73 +725,75 @@ Return STRICT JSON matching this exact schema:
     systemPrompt,
     userPrompt: `Teach me this topic deeply in very simple plain English with a real-world analogy, step-by-step animated diagram, interview traps, and multi-language code:\n\nTopic: ${cleanTopic}`,
     temperature: 0.45,
-    maxTokens: 3600,
+    maxTokens: 4500,
     returnMeta: true,
   });
 
+  const unwrapped = data?.guide || data?.topicGuide || data?.data || data?.result || data || {};
   return {
     ok: true,
     engine: `${provider}:${model}`,
-    guide: { id: `ai-topic-${Date.now()}`, ...data, generatedByAi: true },
+    guide: { id: `ai-topic-${Date.now()}`, ...unwrapped, title: unwrapped.title || cleanTopic, generatedByAi: true },
   };
 }
 
 export async function browserExplainDsa({ question, llmConfig }) {
   const cleanQ = String(question || '').trim();
-  const systemPrompt = `You are a master DSA visual teacher. Explain the given DSA problem in ultra-simple plain English, show the progression from Brute Force -> Better -> Optimal, provide clean code in 6 languages (pseudocode, cpp, java, python, javascript, go), and build 2 animated dry-run examples where EVERY step cites the EXACT 1-based executing line number in EACH language.
-Return STRICT JSON matching this exact schema:
+  const systemPrompt = `You are a master DSA visual teacher. Keep JSON concise and COMPLETE (never omit "examples" or "steps").
+Return STRICT JSON with this EXACT top-level structure (do NOT wrap inside "lesson" or "data"):
 {
   "title": "Concise problem title",
   "difficulty": "Easy | Medium | Hard",
-  "plainEnglish": "Simple 1-2 sentence explanation of what the problem really asks",
-  "realWorldAnalogy": "Vivid everyday analogy that makes the optimal trick click",
+  "plainEnglish": "Simple 1-2 sentence explanation of what the problem asks",
+  "realWorldAnalogy": "Short everyday analogy",
   "approaches": [
-    { "name": "Brute Force ...", "time": "O(N^2)", "space": "O(1)", "intuition": "Simple explanation" },
-    { "name": "Optimal ...", "time": "O(N)", "space": "O(N)", "intuition": "Simple explanation" }
+    { "name": "Brute Force", "time": "O(N^2)", "space": "O(1)", "intuition": "Short idea" },
+    { "name": "Optimal", "time": "O(N)", "space": "O(N)", "intuition": "Short idea" }
   ],
   "code": {
-    "pseudocode": "Numbered lines 1..N",
-    "cpp": "Clean C++ function",
-    "java": "Clean Java method",
-    "python": "Clean Python function",
-    "javascript": "Clean JS function",
-    "go": "Clean Go function"
+    "pseudocode": "Compact 5-9 numbered lines",
+    "cpp": "Compact C++ function",
+    "java": "Compact Java method",
+    "python": "Compact Python function",
+    "javascript": "Compact JS function",
+    "go": "Compact Go function"
   },
   "examples": [
     {
       "label": "Example 1: Standard",
-      "inputText": "nums = [...], target = ...",
-      "outputText": "...",
-      "array": [2, 7, 11, 15],
+      "inputText": "nums = [2, 7, 11], target = 9",
+      "outputText": "[0, 1]",
+      "array": [2, 7, 11],
       "steps": [
         {
           "line": { "pseudocode": 1, "cpp": 2, "java": 2, "python": 2, "javascript": 2, "go": 2 },
-          "narration": "Clear plain-English narration of what this exact step does and why",
+          "narration": "Short plain-English step explanation",
           "pointers": { "i": 0 },
           "states": { "0": "active" },
-          "vars": { "i": 0, "curr": 2 },
-          "auxTitle": "HashMap / Stack / State",
-          "auxItems": ["key -> val"]
+          "vars": { "i": 0 },
+          "auxTitle": "State",
+          "auxItems": ["item"]
         }
       ]
     }
   ]
 }
-Use ONLY state values: "active", "visited", "match", "discard". Line numbers must be valid 1-based integers inside each language string.`;
+Keep arrays 3-6 elements, produce 2 distinct examples, 4-5 concise steps per example, and state values ONLY from: "active", "visited", "match", "discard".`;
 
   const { data, provider, model } = await callBrowserLLMJson({
     llmConfig,
     systemPrompt,
-    userPrompt: `Explain and animate a complete step-by-step dry run (Brute Force to Optimal + 6 languages + 2 examples) for this DSA problem:\n\n${cleanQ}`,
-    temperature: 0.35,
-    maxTokens: 4096,
+    userPrompt: `Explain and animate a dry run (Brute Force to Optimal + 6 languages + 2 examples with steps) for this DSA problem:\n\n${cleanQ}`,
+    temperature: 0.3,
+    maxTokens: 6000,
     returnMeta: true,
   });
 
+  const unwrapped = data?.lesson || data?.dsaLesson || data?.data || data?.result || data || {};
   return {
     ok: true,
     engine: `${provider}:${model}`,
-    lesson: { id: `ai-dsa-${Date.now()}`, ...data, generatedByAi: true },
+    lesson: { id: `ai-dsa-${Date.now()}`, ...unwrapped, title: unwrapped.title || unwrapped.name || cleanQ.slice(0, 70), generatedByAi: true },
   };
 }
 

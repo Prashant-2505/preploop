@@ -15,6 +15,7 @@ import { EXPLAIN_CODE_LANGS, OFFLINE_DSA_LESSONS } from '../data/explainOfflineD
 import { OFFLINE_TOPIC_GUIDES } from '../data/explainOfflineTopics';
 import { api, formatFriendlyAiError } from '../utils/api';
 import { findOfflineDsaLesson, findOfflineTopicGuide } from '../utils/explainFallback';
+import { normalizeAiDsaLesson, normalizeAiTopicGuide } from '../utils/explainNormalizer';
 import { isTtsSupported, speakText, stopSpeaking } from '../utils/voiceTts';
 import { DsaDryRunAnimator } from './DsaDryRunAnimator';
 import { TopicVisualStage } from './TopicVisualStage';
@@ -103,10 +104,11 @@ export function ExplainView({ llmConfig, isLiveAi, onOpenSettings }) {
     setTopicLoading(true);
     try {
       const res = await api.explainTopic({ topic: query, depth: 'deep', llmConfig });
-      if (!res?.guide?.title) throw new Error('Could not build an explanation.');
-      setActiveGuide(res.guide);
+      const normalized = normalizeAiTopicGuide(res?.guide || res, query);
+      if (!normalized?.title) throw new Error('Could not build an explanation.');
+      setActiveGuide(normalized);
       setTopicHistory((prev) => {
-        const next = [res.guide, ...prev.filter((g) => g.title !== res.guide.title)];
+        const next = [normalized, ...prev.filter((g) => g.title !== normalized.title)];
         saveList(TOPIC_HIST_KEY, next);
         return next;
       });
@@ -153,12 +155,13 @@ export function ExplainView({ llmConfig, isLiveAi, onOpenSettings }) {
     setDsaLoading(true);
     try {
       const res = await api.explainDsa({ question: query, llmConfig });
-      if (!res?.lesson?.title || !res?.lesson?.examples?.length) {
-        throw new Error('Could not generate dry-run animation steps.');
+      const normalized = normalizeAiDsaLesson(res?.lesson || res, query);
+      if (!normalized?.title) {
+        throw new Error('Could not generate a lesson for this problem. Please try again.');
       }
-      setActiveLesson(res.lesson);
+      setActiveLesson(normalized);
       setDsaHistory((prev) => {
-        const next = [res.lesson, ...prev.filter((l) => l.title !== res.lesson.title)];
+        const next = [normalized, ...prev.filter((l) => l.title !== normalized.title)];
         saveList(DSA_HIST_KEY, next);
         return next;
       });
