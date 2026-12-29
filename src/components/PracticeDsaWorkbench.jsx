@@ -183,13 +183,13 @@ export function PracticeDsaWorkbench({
       )}
 
       {/* Workspace Tabs */}
-      <div className="mode-tabs" role="tablist" aria-label="DSA practice workspace tabs">
+      <div className="practice-dsa-tabs" role="tablist" aria-label="DSA practice workspace tabs">
         <button
           id="practice-tab-code"
           type="button"
           role="tab"
           aria-selected={tab === 'code'}
-          className={`mode-tab ${tab === 'code' ? 'active' : ''}`}
+          className={`practice-dsa-tab ${tab === 'code' ? 'active' : ''}`}
           onClick={() => setTab('code')}
         >
           <Code2 size={13} />
@@ -200,7 +200,7 @@ export function PracticeDsaWorkbench({
           type="button"
           role="tab"
           aria-selected={tab === 'hints'}
-          className={`mode-tab ${tab === 'hints' ? 'active' : ''}`}
+          className={`practice-dsa-tab ${tab === 'hints' ? 'active' : ''}`}
           onClick={() => setTab('hints')}
         >
           <Lightbulb size={13} />
@@ -211,7 +211,7 @@ export function PracticeDsaWorkbench({
           type="button"
           role="tab"
           aria-selected={tab === 'approaches'}
-          className={`mode-tab ${tab === 'approaches' ? 'active' : ''}`}
+          className={`practice-dsa-tab ${tab === 'approaches' ? 'active' : ''}`}
           onClick={() => setTab('approaches')}
         >
           <Layers size={13} />
@@ -222,7 +222,7 @@ export function PracticeDsaWorkbench({
           type="button"
           role="tab"
           aria-selected={tab === 'solution'}
-          className={`mode-tab ${tab === 'solution' ? 'active' : ''}`}
+          className={`practice-dsa-tab ${tab === 'solution' ? 'active' : ''}`}
           onClick={() => setTab('solution')}
         >
           <BookOpen size={13} />
