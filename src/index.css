@@ -3777,3 +3777,74 @@ body.preploop-zen .room-shell {
   padding: 1px 5px;
   border-radius: 4px;
 }
+
+/* ===== DSA Practice Examples, Constraints & Multi-Approach Cards ===== */
+.practice-spec-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.practice-example-card {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted, #f5f3ee);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+}
+
+.practice-example-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.practice-ex-key {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-tertiary);
+  min-width: 52px;
+}
+
+.practice-example-line code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-primary);
+  background: rgba(22, 22, 20, 0.05);
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.practice-example-exp {
+  font-size: 12px;
+  color: var(--ink-secondary);
+  margin-top: 2px;
+}
+
+.practice-constraints-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.practice-constraints-list code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--ink-primary);
+}
+
+.practice-approach-card {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: #ffffff;
+}

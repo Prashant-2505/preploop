@@ -15,7 +15,9 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { DIFFICULTY_LEVELS, getTopicById, PRACTICE_QUESTIONS, PRACTICE_TOPICS } from '../data/practiceBank';
 import { api, formatFriendlyAiError } from '../utils/api';
+import { getPracticeDsaSpec } from '../utils/practiceDsaEnricher';
 import { isTtsSupported, speakText, stopSpeaking } from '../utils/voiceTts';
+import { PracticeDsaWorkbench } from './PracticeDsaWorkbench';
 import { VoiceDictationButton } from './VoiceDictationButton';
 
 const PRACTICE_STORAGE_KEY = 'preploop_practice_progress_v1';
@@ -293,8 +295,12 @@ export function PracticeView({
     onPracticeActivity?.();
   };
 
-  const handleCheckAnswer = async () => {
-    if (!activeQuestion || !answerDraft.trim()) return;
+  const handleCheckAnswer = async (payload = {}) => {
+    const text = typeof payload?.writtenAnswer === 'string' ? payload.writtenAnswer : answerDraft;
+    const code = typeof payload?.code === 'string' ? payload.code : '';
+    const lang = payload?.language || 'javascript';
+    const combined = [text.trim(), code.trim() ? `Code (${lang}):\n${code.trim()}` : ''].filter(Boolean).join('\n\n');
+    if (!activeQuestion || !combined) return;
     setChecking(true);
     setCheckError('');
     try {
@@ -311,23 +317,23 @@ export function PracticeView({
             constraints: activeQuestion.expectedKeywords || [],
             expectedKeywords: activeQuestion.expectedKeywords || [],
           },
-          approach: answerDraft,
+          approach: combined,
           llmConfig,
         });
       } else {
-        result = evaluatePracticeLocally(activeQuestion, answerDraft);
+        result = evaluatePracticeLocally(activeQuestion, combined);
       }
       setFeedback(result);
       handleTogglePracticed(activeQuestion.id, {
         forcePracticed: true,
-        lastAnswer: answerDraft,
+        lastAnswer: text || answerDraft,
         lastScore: result.score ?? null,
       });
     } catch (err) {
       setCheckError(
         formatFriendlyAiError(err, 'Could not evaluate your answer right now. Showing local rubric feedback instead.')
       );
-      setFeedback(evaluatePracticeLocally(activeQuestion, answerDraft));
+      setFeedback(evaluatePracticeLocally(activeQuestion, combined));
     } finally {
       setChecking(false);
     }
@@ -350,6 +356,7 @@ export function PracticeView({
       spring: 'domain_deep_dive',
       backend: 'domain_deep_dive',
     };
+    const dsaSpec = activeQuestion.topic === 'dsa' ? getPracticeDsaSpec(activeQuestion) : null;
     onOpenInInterviewRoom({
       id: activeQuestion.id,
       type: typeMap[activeQuestion.topic] || 'dsa',
@@ -361,10 +368,12 @@ export function PracticeView({
       sourcePlatform: activeQuestion.sourcePlatform || 'Community Report',
       tags: [activeTopic.label, activeQuestion.subTopic, activeQuestion.difficulty],
       prompt: activeQuestion.prompt,
-      constraints: [],
-      examples: [],
-      hints: activeQuestion.hint ? [activeQuestion.hint] : [],
-      starterCode: activeQuestion.codeSnippet
+      constraints: dsaSpec?.constraints || [],
+      examples: dsaSpec?.examples || [],
+      hints: dsaSpec?.hints || (activeQuestion.hint ? [activeQuestion.hint] : []),
+      starterCode: dsaSpec?.starterCode
+        ? dsaSpec.starterCode
+        : activeQuestion.codeSnippet
         ? {
             javascript: activeQuestion.topic === 'dsa' ? activeQuestion.codeSnippet : '',
             java: ['java', 'spring', 'lld'].includes(activeQuestion.topic) ? activeQuestion.codeSnippet : '',
@@ -711,133 +720,153 @@ export function PracticeView({
 
               <p className="practice-prompt">{renderBoldAndCode(activeQuestion.prompt)}</p>
 
-              {/* Answer Box */}
-              <div className="field-card">
-                <div className="field-head">
-                  <label htmlFor="practice-answer-box">Write Your Answer / Approach (or Paste Code)</label>
-                  <VoiceDictationButton
-                    onTranscript={(t) => setAnswerDraft((prev) => `${prev}${prev ? ' ' : ''}${t}`)}
-                    label="Dictate"
-                  />
-                </div>
-                <textarea
-                  id="practice-answer-box"
-                  className="written-textarea"
-                  style={{ minHeight: 150, fontSize: 13.5 }}
-                  value={answerDraft}
-                  onChange={(e) => setAnswerDraft(e.target.value)}
-                  placeholder="Write out the key concepts, trade-offs, time/space complexity, or code snippet as you would explain it to an interviewer..."
+              {activeQuestion.topic === 'dsa' ? (
+                <PracticeDsaWorkbench
+                  key={activeQuestion.id}
+                  question={activeQuestion}
+                  spec={getPracticeDsaSpec(activeQuestion)}
+                  answerDraft={answerDraft}
+                  onAnswerChange={setAnswerDraft}
+                  onCheck={handleCheckAnswer}
+                  checking={checking}
+                  feedback={feedback}
+                  checkError={checkError}
+                  isLiveAi={isLiveAi}
+                  llmConfig={llmConfig}
+                  onOpenSettings={onOpenSettings}
+                  onLaunchFullRoom={onOpenInInterviewRoom ? handleLaunchFullRoom : null}
                 />
-              </div>
-
-              {/* Action Row */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <button
-                    id="practice-check-btn"
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={handleCheckAnswer}
-                    disabled={checking || !answerDraft.trim()}
-                  >
-                    <Sparkles size={13} />
-                    {checking ? 'Checking...' : isLiveAi ? 'Check with Live AI' : 'Check Answer'}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => setShowHint((v) => !v)}
-                  >
-                    <Lightbulb size={13} />
-                    {showHint ? 'Hide Hint' : 'Hint'}
-                  </button>
-                  <button
-                    id="practice-model-btn"
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => setShowModel((v) => !v)}
-                  >
-                    <BookOpen size={13} />
-                    {showModel ? 'Hide Answer' : 'Model Answer'}
-                  </button>
-                </div>
-
-                {onOpenInInterviewRoom && (
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={handleLaunchFullRoom}>
-                    Full Mock Room
-                    <ArrowRight size={13} />
-                  </button>
-                )}
-              </div>
-
-              {checkError && (
-                <div className="notice-banner" style={{ fontSize: 12.5 }}>
-                  <span>{checkError}</span>
-                </div>
-              )}
-
-              {/* Hint Box */}
-              {showHint && activeQuestion.hint && (
-                <div className="practice-callout hint">
-                  <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                    <Lightbulb size={13} /> Interviewer Hint:
-                  </strong>{' '}
-                  {renderBoldAndCode(activeQuestion.hint)}
-                </div>
-              )}
-
-              {/* Feedback Card */}
-              {feedback && (
-                <div
-                  id="practice-feedback-card"
-                  className={`practice-callout ${feedback.verdict === 'solid' ? 'ok' : feedback.verdict === 'partial' ? 'warn' : 'bad'}`}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <strong>{feedback.label}</strong>
-                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                      {typeof feedback.score === 'number' && (
-                        <span className="tag" style={{ fontFamily: 'var(--font-mono)' }}>{feedback.score}/10</span>
-                      )}
-                      <span className="tag">{feedback.engine || 'rubric'}</span>
+              ) : (
+                <>
+                  {/* Answer Box */}
+                  <div className="field-card">
+                    <div className="field-head">
+                      <label htmlFor="practice-answer-box">Write Your Answer / Approach (or Paste Code)</label>
+                      <VoiceDictationButton
+                        onTranscript={(t) => setAnswerDraft((prev) => `${prev}${prev ? ' ' : ''}${t}`)}
+                        label="Dictate"
+                      />
                     </div>
+                    <textarea
+                      id="practice-answer-box"
+                      className="written-textarea"
+                      style={{ minHeight: 150, fontSize: 13.5 }}
+                      value={answerDraft}
+                      onChange={(e) => setAnswerDraft(e.target.value)}
+                      placeholder="Write out the key concepts, trade-offs, time/space complexity, or code snippet as you would explain it to an interviewer..."
+                    />
                   </div>
-                  <p style={{ fontSize: 13, marginTop: 4 }}>{feedback.summary}</p>
-                  {(feedback.goodPoints?.length > 0 || feedback.missingPoints?.length > 0) && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 8 }}>
-                      {(feedback.goodPoints || []).slice(0, 4).map((g, i) => (
-                        <span key={`g-${i}`} className="tag tag-accent" style={{ fontSize: 11 }}>{g}</span>
-                      ))}
-                      {(feedback.missingPoints || []).slice(0, 4).map((m, i) => (
-                        <span key={`m-${i}`} className="tag tag-diff-med" style={{ fontSize: 11 }}>{m}</span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
 
-              {/* Model Answer & Code Solution */}
-              {showModel && (
-                <div id="practice-model-panel" className="practice-model-box">
-                  <span className="spec-label">Interview-Ready Model Answer</span>
-                  <p style={{ fontSize: 13.5, lineHeight: 1.65, color: 'var(--ink-primary)' }}>
-                    {renderBoldAndCode(activeQuestion.modelAnswer)}
-                  </p>
-                  {activeQuestion.codeSnippet && (
-                    <div style={{ marginTop: 8 }}>
-                      <span className="spec-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginBottom: 4 }}>
-                        <Code2 size={12} /> Reference Snippet
-                      </span>
-                      <pre className="prompt-pre" style={{ margin: 0, fontSize: 12 }}>
-                        {activeQuestion.codeSnippet}
-                      </pre>
+                  {/* Action Row */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <button
+                        id="practice-check-btn"
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => handleCheckAnswer()}
+                        disabled={checking || !answerDraft.trim()}
+                      >
+                        <Sparkles size={13} />
+                        {checking ? 'Checking...' : isLiveAi ? 'Check with Live AI' : 'Check Answer'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setShowHint((v) => !v)}
+                      >
+                        <Lightbulb size={13} />
+                        {showHint ? 'Hide Hint' : 'Hint'}
+                      </button>
+                      <button
+                        id="practice-model-btn"
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setShowModel((v) => !v)}
+                      >
+                        <BookOpen size={13} />
+                        {showModel ? 'Hide Answer' : 'Model Answer'}
+                      </button>
+                    </div>
+
+                    {onOpenInInterviewRoom && (
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={handleLaunchFullRoom}>
+                        Full Mock Room
+                        <ArrowRight size={13} />
+                      </button>
+                    )}
+                  </div>
+
+                  {checkError && (
+                    <div className="notice-banner" style={{ fontSize: 12.5 }}>
+                      <span>{checkError}</span>
                     </div>
                   )}
-                  {activeQuestion.followUp && (
-                    <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border-subtle)', fontSize: 12.5, color: 'var(--ink-secondary)' }}>
-                      <strong>Likely Follow-Up:</strong> {renderBoldAndCode(activeQuestion.followUp)}
+
+                  {/* Hint Box */}
+                  {showHint && activeQuestion.hint && (
+                    <div className="practice-callout hint">
+                      <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                        <Lightbulb size={13} /> Interviewer Hint:
+                      </strong>{' '}
+                      {renderBoldAndCode(activeQuestion.hint)}
                     </div>
                   )}
-                </div>
+
+                  {/* Feedback Card */}
+                  {feedback && (
+                    <div
+                      id="practice-feedback-card"
+                      className={`practice-callout ${feedback.verdict === 'solid' ? 'ok' : feedback.verdict === 'partial' ? 'warn' : 'bad'}`}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <strong>{feedback.label}</strong>
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                          {typeof feedback.score === 'number' && (
+                            <span className="tag" style={{ fontFamily: 'var(--font-mono)' }}>{feedback.score}/10</span>
+                          )}
+                          <span className="tag">{feedback.engine || 'rubric'}</span>
+                        </div>
+                      </div>
+                      <p style={{ fontSize: 13, marginTop: 4 }}>{feedback.summary}</p>
+                      {(feedback.goodPoints?.length > 0 || feedback.missingPoints?.length > 0) && (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 8 }}>
+                          {(feedback.goodPoints || []).slice(0, 4).map((g, i) => (
+                            <span key={`g-${i}`} className="tag tag-accent" style={{ fontSize: 11 }}>{g}</span>
+                          ))}
+                          {(feedback.missingPoints || []).slice(0, 4).map((m, i) => (
+                            <span key={`m-${i}`} className="tag tag-diff-med" style={{ fontSize: 11 }}>{m}</span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Model Answer & Code Solution */}
+                  {showModel && (
+                    <div id="practice-model-panel" className="practice-model-box">
+                      <span className="spec-label">Interview-Ready Model Answer</span>
+                      <p style={{ fontSize: 13.5, lineHeight: 1.65, color: 'var(--ink-primary)' }}>
+                        {renderBoldAndCode(activeQuestion.modelAnswer)}
+                      </p>
+                      {activeQuestion.codeSnippet && (
+                        <div style={{ marginTop: 8 }}>
+                          <span className="spec-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginBottom: 4 }}>
+                            <Code2 size={12} /> Reference Snippet
+                          </span>
+                          <pre className="prompt-pre" style={{ margin: 0, fontSize: 12 }}>
+                            {activeQuestion.codeSnippet}
+                          </pre>
+                        </div>
+                      )}
+                      {activeQuestion.followUp && (
+                        <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border-subtle)', fontSize: 12.5, color: 'var(--ink-secondary)' }}>
+                          <strong>Likely Follow-Up:</strong> {renderBoldAndCode(activeQuestion.followUp)}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
               )}
             </article>
           )}
