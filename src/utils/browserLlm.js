@@ -4,6 +4,8 @@
  * their own API key in AI Settings (kept privately in browser localStorage, or tab-only sessionStorage).
  */
 
+import { isOffTopicNonSweText, OFF_TOPIC_REFUSAL_MSG } from './explainScopeGuard.js';
+
 export const DEFAULT_MODELS = {
   gemini: 'gemini-3.5-flash-lite',
   groq: 'openai/gpt-oss-120b',
@@ -680,6 +682,9 @@ Return STRICT JSON matching this exact schema:
 
 export async function browserExplainTopic({ topic, depth = 'deep', llmConfig }) {
   const cleanTopic = String(topic || '').trim();
+  if (isOffTopicNonSweText(cleanTopic)) {
+    throw new Error(OFF_TOPIC_REFUSAL_MSG);
+  }
   const systemPrompt = `You are the world's clearest, warmest Staff Software Engineer teacher inside PrepLoop (a STRICTLY software-engineering interview prep platform).
 
 STRICT SCOPE RULE (MUST CHECK FIRST):
@@ -759,6 +764,9 @@ Provide 5 to 6 visualSteps (each with 3-4 concise nodes) so the animation tells 
 
 export async function browserExplainDsa({ question, focusApproach = '', extraExample = false, customInput = '', llmConfig }) {
   const cleanQ = String(question || '').trim();
+  if (isOffTopicNonSweText(cleanQ)) {
+    throw new Error(OFF_TOPIC_REFUSAL_MSG);
+  }
   const cleanFocus = String(focusApproach || '').trim();
   const cleanCustomInput = String(customInput || '').trim();
   let systemPrompt;

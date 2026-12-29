@@ -5761,5 +5761,56 @@ body.preploop-zen .room-shell {
   color: var(--ink-secondary);
 }
 
+.explain-hist-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-right: 6px;
+}
+
+.explain-hist-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+
+.explain-hist-del {
+  appearance: none;
+  border: 0;
+  background: rgba(22, 22, 20, 0.08);
+  color: inherit;
+  border-radius: 999px;
+  width: 16px;
+  height: 16px;
+  font-size: 12px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.explain-hist-pill.active .explain-hist-del {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.explain-clear-link {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink-tertiary);
+  font-size: 11.5px;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 2px 4px;
+  align-self: center;
+}
+
+
 
 

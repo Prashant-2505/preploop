@@ -24,19 +24,38 @@ import {
   normalizeSingleApproach,
   normalizeSingleExample,
 } from '../utils/explainNormalizer';
+import {
+  isOffTopicNonSweText,
+  isOffTopicSavedItem,
+  OFF_TOPIC_REFUSAL_MSG,
+} from '../utils/explainScopeGuard';
 import { isTtsSupported, speakText, stopSpeaking } from '../utils/voiceTts';
 import { DsaDryRunAnimator } from './DsaDryRunAnimator';
 import { ExplainProblemFigure } from './ExplainProblemFigure';
 import { TopicVisualStage } from './TopicVisualStage';
 
-const TOPIC_HIST_KEY = 'preploop_explain_topics_v1';
+const TOPIC_HIST_KEY = 'preploop_explain_topics_v2';
 const DSA_HIST_KEY = 'preploop_explain_dsa_v2';
+const LEGACY_KEYS = ['preploop_explain_topics_v1', 'preploop_explain_dsa_v1'];
+
+function purgeLegacyExplainCaches() {
+  try {
+    LEGACY_KEYS.forEach((k) => localStorage.removeItem(k));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function loadList(key) {
   try {
     const raw = localStorage.getItem(key);
     const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    const cleaned = parsed.filter((item) => !isOffTopicSavedItem(item));
+    if (cleaned.length !== parsed.length) {
+      localStorage.setItem(key, JSON.stringify(cleaned));
+    }
+    return cleaned;
   } catch {
     return [];
   }
@@ -44,7 +63,8 @@ function loadList(key) {
 
 function saveList(key, list) {
   try {
-    localStorage.setItem(key, JSON.stringify(list.slice(0, 20)));
+    const cleaned = (Array.isArray(list) ? list : []).filter((item) => !isOffTopicSavedItem(item));
+    localStorage.setItem(key, JSON.stringify(cleaned.slice(0, 20)));
   } catch {
     // ignore storage errors
   }
@@ -107,7 +127,40 @@ export function ExplainView({ llmConfig, isLiveAi, onOpenSettings }) {
 
   const [speaking, setSpeaking] = useState(false);
 
-  useEffect(() => () => stopSpeaking(), []);
+  useEffect(() => {
+    purgeLegacyExplainCaches();
+    return () => stopSpeaking();
+  }, []);
+
+  const removeTopicItem = (id) => {
+    setTopicHistory((prev) => {
+      const next = prev.filter((g) => g.id !== id);
+      saveList(TOPIC_HIST_KEY, next);
+      return next;
+    });
+    if (activeGuide?.id === id) setActiveGuide(OFFLINE_TOPIC_GUIDES[0]);
+  };
+
+  const removeDsaItem = (id) => {
+    setDsaHistory((prev) => {
+      const next = prev.filter((l) => l.id !== id);
+      saveList(DSA_HIST_KEY, next);
+      return next;
+    });
+    if (activeLesson?.id === id) activateLesson(OFFLINE_DSA_LESSONS[0]);
+  };
+
+  const clearTopicHistory = () => {
+    setTopicHistory([]);
+    saveList(TOPIC_HIST_KEY, []);
+    if (activeGuide?.generatedByAi) setActiveGuide(OFFLINE_TOPIC_GUIDES[0]);
+  };
+
+  const clearDsaHistory = () => {
+    setDsaHistory([]);
+    saveList(DSA_HIST_KEY, []);
+    if (activeLesson?.generatedByAi) activateLesson(OFFLINE_DSA_LESSONS[0]);
+  };
 
   const activateLesson = (lesson, preferredIdx = null) => {
     setActiveLesson(lesson);
@@ -125,7 +178,7 @@ export function ExplainView({ llmConfig, isLiveAi, onOpenSettings }) {
   };
 
   const upsertHistory = (updatedLesson) => {
-    if (!updatedLesson?.generatedByAi) return;
+    if (!updatedLesson?.generatedByAi || isOffTopicSavedItem(updatedLesson)) return;
     setDsaHistory((prev) => {
       const next = [updatedLesson, ...prev.filter((l) => l.title !== updatedLesson.title)];
       saveList(DSA_HIST_KEY, next);
@@ -140,6 +193,11 @@ export function ExplainView({ llmConfig, isLiveAi, onOpenSettings }) {
     setSpeaking(false);
     setTopicError('');
 
+    if (isOffTopicNonSweText(query)) {
+      setTopicError(OFF_TOPIC_REFUSAL_MSG);
+      return;
+    }
+
     const offlineMatch = findOfflineTopicGuide(query);
     if (offlineMatch && !isLiveAi) {
       setActiveGuide(offlineMatch);
@@ -148,7 +206,7 @@ export function ExplainView({ llmConfig, isLiveAi, onOpenSettings }) {
 
     if (!isLiveAi) {
       setTopicError(
-        `No built-in guide for "${query}" yet — pick a quick chip below or connect a free Gemini, Groq, or OpenRouter key in AI Settings to teach any topic live with animations!`
+        `No built-in guide for "${query}" yet — pick a quick chip below or connect a free Gemini, Groq, or OpenRouter key in AI Settings to teach any software engineering topic live!`
       );
       onOpenSettings?.();
       return;
@@ -164,6 +222,10 @@ export function ExplainView({ llmConfig, isLiveAi, onOpenSettings }) {
       const res = await api.explainTopic({ topic: query, depth: 'deep', llmConfig });
       const normalized = normalizeAiTopicGuide(res?.guide || res, query);
       if (!normalized?.title) throw new Error('Could not build an explanation.');
+      if (isOffTopicSavedItem(normalized)) {
+        setTopicError(OFF_TOPIC_REFUSAL_MSG);
+        return;
+      }
       setActiveGuide(normalized);
       setTopicHistory((prev) => {
         const next = [normalized, ...prev.filter((g) => g.title !== normalized.title)];
@@ -190,6 +252,11 @@ export function ExplainView({ llmConfig, isLiveAi, onOpenSettings }) {
     stopSpeaking();
     setSpeaking(false);
     setDsaError('');
+
+    if (isOffTopicNonSweText(query)) {
+      setDsaError(OFF_TOPIC_REFUSAL_MSG);
+      return;
+    }
 
     const offlineMatch = findOfflineDsaLesson(query);
     if (offlineMatch && !isLiveAi) {
@@ -437,15 +504,34 @@ export function ExplainView({ llmConfig, isLiveAi, onOpenSettings }) {
                 </button>
               ))}
               {topicHistory.map((g) => (
-                <button
-                  key={g.id}
-                  type="button"
-                  className={`bank-cat-pill ${activeGuide?.id === g.id ? 'active' : ''}`}
-                  onClick={() => setActiveGuide(g)}
-                >
-                  {g.title}
-                </button>
+                <span key={g.id} className={`bank-cat-pill explain-hist-pill ${activeGuide?.id === g.id ? 'active' : ''}`}>
+                  <button
+                    type="button"
+                    className="explain-hist-btn"
+                    onClick={() => setActiveGuide(g)}
+                  >
+                    {g.title}
+                  </button>
+                  <button
+                    type="button"
+                    className="explain-hist-del"
+                    aria-label={`Remove ${g.title}`}
+                    title={`Remove ${g.title}`}
+                    onClick={(e) => { e.stopPropagation(); removeTopicItem(g.id); }}
+                  >
+                    ×
+                  </button>
+                </span>
               ))}
+              {topicHistory.length > 0 && (
+                <button
+                  type="button"
+                  className="explain-clear-link"
+                  onClick={clearTopicHistory}
+                >
+                  Clear saved
+                </button>
+              )}
             </div>
 
             {topicError && (
@@ -657,15 +743,34 @@ export function ExplainView({ llmConfig, isLiveAi, onOpenSettings }) {
                 </button>
               ))}
               {dsaHistory.map((l) => (
-                <button
-                  key={l.id}
-                  type="button"
-                  className={`bank-cat-pill ${activeLesson?.id === l.id ? 'active' : ''}`}
-                  onClick={() => activateLesson(l)}
-                >
-                  {l.title}
-                </button>
+                <span key={l.id} className={`bank-cat-pill explain-hist-pill ${activeLesson?.id === l.id ? 'active' : ''}`}>
+                  <button
+                    type="button"
+                    className="explain-hist-btn"
+                    onClick={() => activateLesson(l)}
+                  >
+                    {l.title}
+                  </button>
+                  <button
+                    type="button"
+                    className="explain-hist-del"
+                    aria-label={`Remove ${l.title}`}
+                    title={`Remove ${l.title}`}
+                    onClick={(e) => { e.stopPropagation(); removeDsaItem(l.id); }}
+                  >
+                    ×
+                  </button>
+                </span>
               ))}
+              {dsaHistory.length > 0 && (
+                <button
+                  type="button"
+                  className="explain-clear-link"
+                  onClick={clearDsaHistory}
+                >
+                  Clear saved
+                </button>
+              )}
             </div>
 
             {dsaError && (

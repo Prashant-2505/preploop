@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { callLLMJson, DEFAULT_MODELS, getEnvProviders, resolveLLMConfig } from './llm.js';
 import { fallbackCheckApproach, fallbackEvaluateFinal, fallbackEvaluateRound, fallbackFollowUp } from './evaluatorFallback.js';
 import { fallbackImproveResume, fallbackReviewResume } from './resumeFallback.js';
+import { isOffTopicNonSweText, OFF_TOPIC_REFUSAL_MSG } from '../src/utils/explainScopeGuard.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -326,7 +327,10 @@ Return STRICT JSON matching this exact schema:
 app.post('/api/explain/topic', async (req, res) => {
   const { topic, depth = 'deep', llmConfig } = req.body || {};
   const cleanTopic = String(topic || '').trim();
-  if (!cleanTopic) return res.status(400).json({ ok: false, error: 'Please enter a topic to explain.' });
+  if (!cleanTopic) return res.status(400).json({ ok: false, error: 'Please enter a software engineering topic to explain.' });
+  if (isOffTopicNonSweText(cleanTopic)) {
+    return res.status(400).json({ ok: false, offTopic: true, error: OFF_TOPIC_REFUSAL_MSG });
+  }
   const config = resolveLLMConfig(llmConfig);
   if (config.provider === 'demo') {
     return res.status(400).json({
@@ -429,6 +433,9 @@ app.post('/api/explain/dsa', async (req, res) => {
   const { question, focusApproach = '', extraExample = false, customInput = '', llmConfig } = req.body || {};
   const cleanQ = String(question || '').trim();
   if (!cleanQ) return res.status(400).json({ ok: false, error: 'Please paste or describe a DSA question.' });
+  if (isOffTopicNonSweText(cleanQ)) {
+    return res.status(400).json({ ok: false, offTopic: true, error: OFF_TOPIC_REFUSAL_MSG });
+  }
   const config = resolveLLMConfig(llmConfig);
   if (config.provider === 'demo') {
     return res.status(400).json({
