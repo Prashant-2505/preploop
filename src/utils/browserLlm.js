@@ -678,6 +678,123 @@ Return STRICT JSON matching this exact schema:
   };
 }
 
+export async function browserExplainTopic({ topic, depth = 'deep', llmConfig }) {
+  const cleanTopic = String(topic || '').trim();
+  const systemPrompt = `You are the world's clearest, warmest Staff Software Engineer teacher. Teach ANY topic in VERY simple, plain English — like explaining to a smart beginner — while still covering real interview depth (${depth}).
+Return STRICT JSON matching this exact schema:
+{
+  "title": "Clean topic title",
+  "category": "e.g. System Design · Backend | DSA | Java | Spring Boot",
+  "simpleSummary": "1-2 ultra-simple plain English sentences with ZERO jargon",
+  "analogy": {
+    "title": "Short vivid analogy title",
+    "story": "3-5 sentence everyday real-world story that makes the concept instantly click"
+  },
+  "visualSteps": [
+    {
+      "title": "1. Step name",
+      "caption": "Plain English narration of what happens in this animated frame",
+      "badge": "Short tag",
+      "nodes": [
+        { "id": "n1", "label": "Short label", "sub": "Short subtext", "state": "active" },
+        { "id": "n2", "label": "Short label", "sub": "Short subtext", "state": "ok" },
+        { "id": "n3", "label": "Short label", "sub": "Short subtext", "state": "idle" },
+        { "id": "n4", "label": "Short label", "sub": "Short subtext", "state": "idle" }
+      ],
+      "activeEdge": ["n1", "n2"]
+    }
+  ],
+  "deepDive": [
+    { "heading": "How it really works", "body": "Clear explanation (use **bold** and \`code\`)" },
+    { "heading": "Key trade-offs & scaling", "body": "Clear explanation" }
+  ],
+  "traps": ["Common interview mistake 1", "Common mistake 2"],
+  "whenToAvoid": "1 concise sentence explaining when NOT to use this",
+  "code": {
+    "pseudocode": "Clear readable pseudocode",
+    "cpp": "Short idiomatic C++ example",
+    "java": "Short idiomatic Java example",
+    "python": "Short idiomatic Python example",
+    "javascript": "Short idiomatic JavaScript example",
+    "go": "Short idiomatic Go example"
+  }
+}`;
+
+  const { data, provider, model } = await callBrowserLLMJson({
+    llmConfig,
+    systemPrompt,
+    userPrompt: `Teach me this topic deeply in very simple plain English with a real-world analogy, step-by-step animated diagram, interview traps, and multi-language code:\n\nTopic: ${cleanTopic}`,
+    temperature: 0.45,
+    maxTokens: 3600,
+    returnMeta: true,
+  });
+
+  return {
+    ok: true,
+    engine: `${provider}:${model}`,
+    guide: { id: `ai-topic-${Date.now()}`, ...data, generatedByAi: true },
+  };
+}
+
+export async function browserExplainDsa({ question, llmConfig }) {
+  const cleanQ = String(question || '').trim();
+  const systemPrompt = `You are a master DSA visual teacher. Explain the given DSA problem in ultra-simple plain English, show the progression from Brute Force -> Better -> Optimal, provide clean code in 6 languages (pseudocode, cpp, java, python, javascript, go), and build 2 animated dry-run examples where EVERY step cites the EXACT 1-based executing line number in EACH language.
+Return STRICT JSON matching this exact schema:
+{
+  "title": "Concise problem title",
+  "difficulty": "Easy | Medium | Hard",
+  "plainEnglish": "Simple 1-2 sentence explanation of what the problem really asks",
+  "realWorldAnalogy": "Vivid everyday analogy that makes the optimal trick click",
+  "approaches": [
+    { "name": "Brute Force ...", "time": "O(N^2)", "space": "O(1)", "intuition": "Simple explanation" },
+    { "name": "Optimal ...", "time": "O(N)", "space": "O(N)", "intuition": "Simple explanation" }
+  ],
+  "code": {
+    "pseudocode": "Numbered lines 1..N",
+    "cpp": "Clean C++ function",
+    "java": "Clean Java method",
+    "python": "Clean Python function",
+    "javascript": "Clean JS function",
+    "go": "Clean Go function"
+  },
+  "examples": [
+    {
+      "label": "Example 1: Standard",
+      "inputText": "nums = [...], target = ...",
+      "outputText": "...",
+      "array": [2, 7, 11, 15],
+      "steps": [
+        {
+          "line": { "pseudocode": 1, "cpp": 2, "java": 2, "python": 2, "javascript": 2, "go": 2 },
+          "narration": "Clear plain-English narration of what this exact step does and why",
+          "pointers": { "i": 0 },
+          "states": { "0": "active" },
+          "vars": { "i": 0, "curr": 2 },
+          "auxTitle": "HashMap / Stack / State",
+          "auxItems": ["key -> val"]
+        }
+      ]
+    }
+  ]
+}
+Use ONLY state values: "active", "visited", "match", "discard". Line numbers must be valid 1-based integers inside each language string.`;
+
+  const { data, provider, model } = await callBrowserLLMJson({
+    llmConfig,
+    systemPrompt,
+    userPrompt: `Explain and animate a complete step-by-step dry run (Brute Force to Optimal + 6 languages + 2 examples) for this DSA problem:\n\n${cleanQ}`,
+    temperature: 0.35,
+    maxTokens: 4096,
+    returnMeta: true,
+  });
+
+  return {
+    ok: true,
+    engine: `${provider}:${model}`,
+    lesson: { id: `ai-dsa-${Date.now()}`, ...data, generatedByAi: true },
+  };
+}
+
 export async function browserGenerateSolution({ question, language = 'javascript', role, domain, llmConfig }) {
   const systemPrompt = `You are a Staff Software Engineer writing a clean, optimal, interview-ready complete solution.
 Return STRICT JSON matching this exact schema:

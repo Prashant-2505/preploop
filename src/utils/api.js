@@ -2,6 +2,8 @@ import {
   browserCheckApproach,
   browserEvaluateFinal,
   browserEvaluateRound,
+  browserExplainDsa,
+  browserExplainTopic,
   browserFollowUp,
   browserGenerateLoop,
   browserGeneratePracticeQuestion,
@@ -170,6 +172,18 @@ export const api = {
       url: '/api/practice/generate-question',
       payload,
       browserFn: browserGeneratePracticeQuestion,
+    }),
+  explainTopic: (payload) =>
+    callWithStaticBrowserFallback({
+      url: '/api/explain/topic',
+      payload,
+      browserFn: browserExplainTopic,
+    }),
+  explainDsa: (payload) =>
+    callWithStaticBrowserFallback({
+      url: '/api/explain/dsa',
+      payload,
+      browserFn: browserExplainDsa,
     }),
   generateSolution: (payload) =>
     callWithStaticBrowserFallback({

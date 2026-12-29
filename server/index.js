@@ -322,6 +322,162 @@ Return STRICT JSON matching this exact schema:
   }
 });
 
+// Explain any SWE / CS / System Design topic in plain English with real-world analogy, animated visual steps & multi-language code
+app.post('/api/explain/topic', async (req, res) => {
+  const { topic, depth = 'deep', llmConfig } = req.body || {};
+  const cleanTopic = String(topic || '').trim();
+  if (!cleanTopic) return res.status(400).json({ ok: false, error: 'Please enter a topic to explain.' });
+  const config = resolveLLMConfig(llmConfig);
+  if (config.provider === 'demo') {
+    return res.status(400).json({
+      ok: false,
+      error: 'Connect a free Gemini, Groq, OpenRouter, OpenAI, or Claude API key in AI Settings to explain any custom topic live.',
+    });
+  }
+
+  try {
+    const systemPrompt = `You are the world's clearest, warmest Staff Software Engineer teacher. Teach ANY topic in VERY simple, plain English — like explaining to a smart beginner — while still covering real interview depth (${depth}).
+Return STRICT JSON matching this exact schema:
+{
+  "title": "Clean topic title",
+  "category": "e.g. System Design · Backend | DSA | Java | Spring Boot",
+  "simpleSummary": "1-2 ultra-simple plain English sentences with ZERO jargon",
+  "analogy": {
+    "title": "Short vivid analogy title",
+    "story": "3-5 sentence everyday real-world story that makes the concept instantly click"
+  },
+  "visualSteps": [
+    {
+      "title": "1. Step name",
+      "caption": "Plain English narration of what happens in this animated frame",
+      "badge": "Short tag",
+      "nodes": [
+        { "id": "n1", "label": "Short label", "sub": "Short subtext", "state": "active | ok | warn | idle" },
+        { "id": "n2", "label": "Short label", "sub": "Short subtext", "state": "ok" },
+        { "id": "n3", "label": "Short label", "sub": "Short subtext", "state": "idle" },
+        { "id": "n4", "label": "Short label", "sub": "Short subtext", "state": "idle" }
+      ],
+      "activeEdge": ["n1", "n2"]
+    }
+  ],
+  "deepDive": [
+    { "heading": "How it really works", "body": "Clear explanation (use **bold** and \`code\`)" },
+    { "heading": "Key trade-offs & scaling", "body": "Clear explanation" }
+  ],
+  "traps": ["Common interview mistake 1", "Common mistake 2"],
+  "whenToAvoid": "1 concise sentence explaining when NOT to use this",
+  "code": {
+    "pseudocode": "Clear readable pseudocode",
+    "cpp": "Short idiomatic C++ example",
+    "java": "Short idiomatic Java example",
+    "python": "Short idiomatic Python example",
+    "javascript": "Short idiomatic JavaScript example",
+    "go": "Short idiomatic Go example"
+  }
+}
+Provide 4 to 6 visualSteps (each with 3-4 nodes) so the animation tells a clear story.`;
+
+    const { data } = await callLLMJson({
+      config,
+      systemPrompt,
+      userPrompt: `Teach me this topic deeply in very simple plain English with a real-world analogy, step-by-step animated diagram, interview traps, and multi-language code:\n\nTopic: ${cleanTopic}`,
+      temperature: 0.45,
+      maxTokens: 3600,
+    });
+
+    res.json({
+      ok: true,
+      engine: `${config.provider}:${config.model}`,
+      guide: {
+        id: `ai-topic-${Date.now()}`,
+        ...data,
+        generatedByAi: true,
+      },
+    });
+  } catch (err) {
+    console.error(`[explain/topic] ${config.provider}:${config.model} failed:`, err.message);
+    res.status(502).json({ ok: false, error: err.message });
+  }
+});
+
+// Explain any DSA question with brute force -> optimal approaches, multi-language code & animated step-by-step dry run
+app.post('/api/explain/dsa', async (req, res) => {
+  const { question, llmConfig } = req.body || {};
+  const cleanQ = String(question || '').trim();
+  if (!cleanQ) return res.status(400).json({ ok: false, error: 'Please paste or describe a DSA question.' });
+  const config = resolveLLMConfig(llmConfig);
+  if (config.provider === 'demo') {
+    return res.status(400).json({
+      ok: false,
+      error: 'Connect a free Gemini, Groq, OpenRouter, OpenAI, or Claude API key in AI Settings to animate any custom DSA problem live.',
+    });
+  }
+
+  try {
+    const systemPrompt = `You are a master DSA visual teacher. Explain the given DSA problem in ultra-simple plain English, show the progression from Brute Force -> Better -> Optimal, provide clean code in 6 languages (pseudocode, cpp, java, python, javascript, go), and build 2 animated dry-run examples where EVERY step cites the EXACT 1-based executing line number in EACH language so our UI can highlight code live while animating the array!
+Return STRICT JSON matching this exact schema:
+{
+  "title": "Concise problem title",
+  "difficulty": "Easy | Medium | Hard",
+  "plainEnglish": "Simple 1-2 sentence explanation of what the problem really asks",
+  "realWorldAnalogy": "Vivid everyday analogy that makes the optimal trick click",
+  "approaches": [
+    { "name": "Brute Force ...", "time": "O(N^2)", "space": "O(1)", "intuition": "Simple explanation" },
+    { "name": "Optimal ...", "time": "O(N)", "space": "O(N)", "intuition": "Simple explanation" }
+  ],
+  "code": {
+    "pseudocode": "Numbered lines 1..N",
+    "cpp": "Clean C++ function",
+    "java": "Clean Java method",
+    "python": "Clean Python function",
+    "javascript": "Clean JS function",
+    "go": "Clean Go function"
+  },
+  "examples": [
+    {
+      "label": "Example 1: Standard",
+      "inputText": "nums = [...], target = ...",
+      "outputText": "...",
+      "array": [2, 7, 11, 15],
+      "steps": [
+        {
+          "line": { "pseudocode": 1, "cpp": 2, "java": 2, "python": 2, "javascript": 2, "go": 2 },
+          "narration": "Clear plain-English narration of what this exact step does and why",
+          "pointers": { "i": 0 },
+          "states": { "0": "active" },
+          "vars": { "i": 0, "curr": 2 },
+          "auxTitle": "HashMap / Stack / State",
+          "auxItems": ["key -> val"]
+        }
+      ]
+    }
+  ]
+}
+Keep arrays short (4-6 elements), produce 2 distinct examples (standard + edge case), 4-7 clear steps per example, and use ONLY state values: "active", "visited", "match", "discard". Line numbers must be valid 1-based integers inside each language string.`;
+
+    const { data } = await callLLMJson({
+      config,
+      systemPrompt,
+      userPrompt: `Explain and animate a complete step-by-step dry run (Brute Force to Optimal + 6 languages + 2 examples) for this DSA problem:\n\n${cleanQ}`,
+      temperature: 0.35,
+      maxTokens: 4096,
+    });
+
+    res.json({
+      ok: true,
+      engine: `${config.provider}:${config.model}`,
+      lesson: {
+        id: `ai-dsa-${Date.now()}`,
+        ...data,
+        generatedByAi: true,
+      },
+    });
+  } catch (err) {
+    console.error(`[explain/dsa] ${config.provider}:${config.model} failed:`, err.message);
+    res.status(502).json({ ok: false, error: err.message });
+  }
+});
+
 // Generate a complete solution in any target programming language via Live AI
 app.post('/api/interview/solution', async (req, res) => {
   const { question, language = 'javascript', role, domain, llmConfig } = req.body || {};

@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, GraduationCap, History, LayoutGrid, SlidersHorizontal } from 'lucide-react';
+import { BarChart3, BookOpen, GraduationCap, History, LayoutGrid, Lightbulb, SlidersHorizontal } from 'lucide-react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AuthButton } from './components/AuthButton';
@@ -27,6 +27,7 @@ import {
   toggleBookmark,
 } from './utils/studyQueue';
 
+const ExplainView = lazy(() => import('./components/ExplainView').then((m) => ({ default: m.ExplainView })));
 const FinalScorecard = lazy(() => import('./components/FinalScorecard').then((m) => ({ default: m.FinalScorecard })));
 const HistoryView = lazy(() => import('./components/HistoryView').then((m) => ({ default: m.HistoryView })));
 const PracticeView = lazy(() => import('./components/PracticeView').then((m) => ({ default: m.PracticeView })));
@@ -762,6 +763,15 @@ export default function App() {
             Practice
           </button>
           <button
+            id="nav-explain-btn"
+            type="button"
+            className={`nav-link ${view === 'explain' ? 'active' : ''}`}
+            onClick={() => setView('explain')}
+          >
+            <Lightbulb size={14} />
+            Explain
+          </button>
+          <button
             id="nav-bank-btn"
             type="button"
             className={`nav-link ${view === 'bank' ? 'active' : ''}`}
@@ -856,6 +866,16 @@ export default function App() {
             onOpenSettings={() => setSettingsOpen(true)}
             onOpenInInterviewRoom={handlePracticeQuestion}
             onPracticeActivity={() => setStudyState((prev) => recordPracticeDay(prev))}
+          />
+        </Suspense>
+      )}
+
+      {view === 'explain' && (
+        <Suspense fallback={<div className="page-shell" style={{ textAlign: 'center', color: 'var(--ink-tertiary)' }}>Loading explain studio…</div>}>
+          <ExplainView
+            llmConfig={llmConfig}
+            isLiveAi={isLiveAi}
+            onOpenSettings={() => setSettingsOpen(true)}
           />
         </Suspense>
       )}
