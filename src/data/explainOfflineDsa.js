@@ -11,6 +11,7 @@
  *      - lineMap per language so the exact executing line highlights in real time!
  */
 
+import { CONTAINER_WATER_LESSON } from './explainOfflineContainer.js';
 import { enrichOfflineDsaLessons } from './explainOfflineDsaExtras.js';
 import { INTERSECTION_LINKED_LIST_LESSON } from './explainOfflineIntersection.js';
 
@@ -653,6 +654,7 @@ const BASE_OFFLINE_DSA_LESSONS = [
 ];
 
 export const OFFLINE_DSA_LESSONS = [
-  ...enrichOfflineDsaLessons(BASE_OFFLINE_DSA_LESSONS),
+  CONTAINER_WATER_LESSON,
   INTERSECTION_LINKED_LIST_LESSON,
+  ...enrichOfflineDsaLessons(BASE_OFFLINE_DSA_LESSONS),
 ];

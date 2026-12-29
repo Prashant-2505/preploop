@@ -357,6 +357,10 @@ export function normalizeAiDsaLesson(raw, fallbackQuery = '') {
     complexityNotes: String(data.complexityNotes || data.complexityAnalysis || '').trim(),
     interviewTips: asStringList(data.interviewTips || data.tips, 8),
     followUps: asStringList(data.followUps || data.followups, 6),
+    ...(data.formula ? { formula: String(data.formula).trim() } : {}),
+    ...(data.exampleIO && typeof data.exampleIO === 'object' ? { exampleIO: data.exampleIO } : {}),
+    ...(data.interviewScript ? { interviewScript: String(data.interviewScript).trim() } : {}),
+    ...(data.quiz && Array.isArray(data.quiz.options) ? { quiz: data.quiz } : {}),
     approaches,
     // Keep top-level code/examples pointing to optimal for backwards compatibility
     code: hasAnyCode(topCode) ? topCode : approaches[optIdx].code,

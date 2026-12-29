@@ -26,6 +26,7 @@ import {
 } from '../utils/explainNormalizer';
 import { isTtsSupported, speakText, stopSpeaking } from '../utils/voiceTts';
 import { DsaDryRunAnimator } from './DsaDryRunAnimator';
+import { ExplainProblemFigure } from './ExplainProblemFigure';
 import { TopicVisualStage } from './TopicVisualStage';
 
 const TOPIC_HIST_KEY = 'preploop_explain_topics_v1';
@@ -100,6 +101,9 @@ export function ExplainView({ llmConfig, isLiveAi, onOpenSettings }) {
   const [extraExampleLoading, setExtraExampleLoading] = useState(false);
   const [dsaError, setDsaError] = useState('');
   const [dsaHistory, setDsaHistory] = useState(() => loadList(DSA_HIST_KEY));
+  const [quizChoice, setQuizChoice] = useState(null);
+  const [quizChecked, setQuizChecked] = useState(false);
+  const [copiedScript, setCopiedScript] = useState(false);
 
   const [speaking, setSpeaking] = useState(false);
 
@@ -107,6 +111,9 @@ export function ExplainView({ llmConfig, isLiveAi, onOpenSettings }) {
 
   const activateLesson = (lesson, preferredIdx = null) => {
     setActiveLesson(lesson);
+    setQuizChoice(null);
+    setQuizChecked(false);
+    setCopiedScript(false);
     const total = lesson?.approaches?.length || 0;
     if (total === 0) {
       setSelectedApproachIdx(0);
@@ -346,14 +353,14 @@ export function ExplainView({ llmConfig, isLiveAi, onOpenSettings }) {
   return (
     <main className="page-shell">
       <header className="hero-block" style={{ maxWidth: 880, marginBottom: 22 }}>
-        <div className="hero-kicker">Visual Learning Studio · Plain English + Real-World Analogies + Animations</div>
+        <div className="hero-kicker">Visual Learning Studio · Strictly Software Engineering &amp; CS</div>
         <h1 className="hero-title">
-          Learn anything, <em>deeply &amp; visually</em>.
+          Master engineering, <em>deeply &amp; visually</em>.
         </h1>
         <p className="hero-subtitle">
-          Type any topic to get a <strong>plain-English deep dive</strong> with a real-world analogy,
-          step-by-step animation &amp; multi-language code — or paste any <strong>DSA question</strong>{' '}
-          to switch between <strong>Brute Force → Optimal</strong> dry runs with synchronized code highlighting.
+          Type any <strong>software engineering or CS topic</strong> to get a plain-English deep dive with a real-world analogy,
+          step-by-step animation &amp; code — or pick any <strong>DSA question</strong> to see the problem diagram,
+          <strong> Brute Force → Optimal</strong> dry runs, interview script &amp; quiz.
         </p>
       </header>
 
@@ -388,7 +395,7 @@ export function ExplainView({ llmConfig, isLiveAi, onOpenSettings }) {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <section className="explain-prompt-card">
             <label className="form-label" htmlFor="explain-topic-input">
-              Write any topic you want taught simply &amp; in depth
+              Write any software engineering or CS topic (DSA, System Design, Backend, Databases, OS, Networking, ML/AI)
             </label>
             <div className="explain-input-row">
               <input
@@ -669,16 +676,16 @@ export function ExplainView({ llmConfig, isLiveAi, onOpenSettings }) {
           </section>
 
           {activeLesson && (
-            <article id="explain-dsa-lesson" className="explain-lesson-card">
+            <article id="explain-dsa-lesson" className="explain-lesson-card explain-textbook">
+              {/* Header */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
-                    <span className="tag tag-accent">DSA Visual Deep Dive</span>
                     {activeLesson.difficulty && <span className="tag">{activeLesson.difficulty}</span>}
-                    {activeLesson.pattern && <span className="tag">{activeLesson.pattern}</span>}
+                    {activeLesson.pattern && <span className="tag tag-accent">{activeLesson.pattern}</span>}
                     {activeLesson.generatedByAi && <span className="tag tag-accent">Live AI Lesson</span>}
                   </div>
-                  <h2 style={{ fontSize: 25, lineHeight: 1.25 }}>{activeLesson.title}</h2>
+                  <h2 style={{ fontSize: 26, lineHeight: 1.25 }}>{activeLesson.title}</h2>
                 </div>
                 {isTtsSupported() && (
                   <button
@@ -686,7 +693,7 @@ export function ExplainView({ llmConfig, isLiveAi, onOpenSettings }) {
                     className="btn btn-secondary btn-sm"
                     onClick={() =>
                       toggleSpeak(
-                        `${activeLesson.title}. ${activeLesson.plainEnglish}. ${activeLesson.keyInsight || ''} ${activeLesson.realWorldAnalogy || ''}`
+                        `${activeLesson.title}. ${activeLesson.plainEnglish}. ${activeLesson.keyInsight || ''}`
                       )
                     }
                   >
@@ -696,84 +703,81 @@ export function ExplainView({ llmConfig, isLiveAi, onOpenSettings }) {
                 )}
               </div>
 
-              {/* Plain English + Key Insight */}
-              <div className="explain-callout-simple">
-                <span className="spec-label">What This Question Really Asks</span>
-                <p style={{ fontSize: 14.5, lineHeight: 1.6, margin: '4px 0 0' }}>
-                  {renderInline(activeLesson.plainEnglish)}
-                </p>
-              </div>
+              {/* 1. Understand the problem (+ Real Visual Problem Diagram!) */}
+              <section className="tb-section">
+                <h3 className="tb-heading"><span className="tb-num">1</span> Understand the problem</h3>
+                <p className="tb-lead">{renderInline(activeLesson.plainEnglish)}</p>
+                <ExplainProblemFigure lesson={activeLesson} />
+                {activeLesson.realWorldAnalogy && (
+                  <div className="explain-callout-analogy">
+                    <span className="spec-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <BookOpen size={12} /> Simple Real-World Example
+                    </span>
+                    <p style={{ fontSize: 13.5, lineHeight: 1.65, margin: '4px 0 0' }}>
+                      {renderInline(activeLesson.realWorldAnalogy)}
+                    </p>
+                  </div>
+                )}
+              </section>
 
-              {activeLesson.realWorldAnalogy && (
-                <div className="explain-callout-analogy">
-                  <span className="spec-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                    <BookOpen size={12} /> Real-World Analogy
-                  </span>
-                  <p style={{ fontSize: 13.5, lineHeight: 1.65, margin: '4px 0 0' }}>
-                    {renderInline(activeLesson.realWorldAnalogy)}
-                  </p>
-                </div>
-              )}
+              {/* 2. Key Insight + Case A vs Case B Intuition */}
+              {(activeLesson.keyInsight || activeLesson.caseComparison || activeLesson.mentalModel?.length > 0) && (
+                <section className="tb-section">
+                  <h3 className="tb-heading"><span className="tb-num">2</span> Key intuition — why the optimal idea works</h3>
+                  {activeLesson.keyInsight && (
+                    <div className="explain-callout-insight">
+                      <span className="spec-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#0f766e' }}>
+                        <Lightbulb size={12} /> The Core Rule
+                      </span>
+                      <p style={{ fontSize: 14, lineHeight: 1.6, margin: '4px 0 0' }}>
+                        {renderInline(activeLesson.keyInsight)}
+                      </p>
+                    </div>
+                  )}
 
-              {activeLesson.keyInsight && (
-                <div className="explain-callout-insight">
-                  <span className="spec-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#0f766e' }}>
-                    <Lightbulb size={12} /> The Core &ldquo;Aha!&rdquo; Insight
-                  </span>
-                  <p style={{ fontSize: 13.5, lineHeight: 1.6, margin: '4px 0 0' }}>
-                    {renderInline(activeLesson.keyInsight)}
-                  </p>
-                </div>
-              )}
+                  {activeLesson.caseComparison?.cases?.length > 0 && (
+                    <div className="tb-case-wrap">
+                      <p className="tb-subtext">{renderInline(activeLesson.caseComparison.setup)}</p>
+                      <div className="explain-deep-grid">
+                        {activeLesson.caseComparison.cases.map((c, idx) => (
+                          <div key={idx} className={`tb-case-card is-${c.tone || 'neutral'}`}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <strong style={{ fontSize: 13.5 }}>{renderInline(c.title)}</strong>
+                              <span className={`tb-case-badge is-${c.tone || 'neutral'}`}>{c.badge}</span>
+                            </div>
+                            <ul className="explain-rich-list">
+                              {c.points.map((pt, pi) => <li key={pi}>{renderInline(pt)}</li>)}
+                            </ul>
+                          </div>
+                        ))}
+                      </div>
+                      {activeLesson.caseComparison.rule && (
+                        <div className="tb-rule-banner">
+                          <strong>Interview rule:</strong> {renderInline(activeLesson.caseComparison.rule)}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
-              {/* Rich Theory Grid: Mental Model, Constraints, Edge Cases */}
-              {(activeLesson.mentalModel?.length > 0 ||
-                activeLesson.constraints?.length > 0 ||
-                activeLesson.edgeCases?.length > 0) && (
-                <div className="explain-deep-grid">
-                  {activeLesson.mentalModel?.length > 0 && (
+                  {!activeLesson.caseComparison && activeLesson.mentalModel?.length > 0 && (
                     <div className="explain-deep-card">
                       <span className="spec-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                        <Target size={12} /> Interview Mental Model
+                        <Target size={12} /> Step-by-Step Mental Model
                       </span>
                       <ol className="explain-rich-list">
                         {activeLesson.mentalModel.map((m, i) => <li key={i}>{renderInline(m)}</li>)}
                       </ol>
                     </div>
                   )}
-                  {(activeLesson.constraints?.length > 0 || activeLesson.edgeCases?.length > 0) && (
-                    <div className="explain-deep-card">
-                      {activeLesson.constraints?.length > 0 && (
-                        <div style={{ marginBottom: activeLesson.edgeCases?.length ? 12 : 0 }}>
-                          <span className="spec-label">Constraints &amp; Rules</span>
-                          <ul className="explain-rich-list">
-                            {activeLesson.constraints.map((c, i) => <li key={i}>{renderInline(c)}</li>)}
-                          </ul>
-                        </div>
-                      )}
-                      {activeLesson.edgeCases?.length > 0 && (
-                        <div>
-                          <span className="spec-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                            <ShieldAlert size={12} /> Edge Cases to Watch
-                          </span>
-                          <ul className="explain-rich-list">
-                            {activeLesson.edgeCases.map((e, i) => <li key={i}>{renderInline(e)}</li>)}
-                          </ul>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
+                </section>
               )}
 
-              {/* Clickable Approach Progression Cards (Synced with Animator!) */}
+              {/* 3. Select Approach (Brute Force -> Optimal) */}
               {activeLesson.approaches?.length > 0 && (
-                <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span className="spec-label" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                      <Layers size={12} /> Compare Approaches (Click any card to view its code &amp; dry run)
-                    </span>
-                  </div>
+                <section className="tb-section">
+                  <h3 className="tb-heading">
+                    <span className="tb-num">3</span> Pick an approach (Brute Force → Optimal)
+                  </h3>
                   <div className="explain-deep-grid">
                     {activeLesson.approaches.map((ap, idx) => {
                       const isSelected = idx === Math.min(selectedApproachIdx, activeLesson.approaches.length - 1);
@@ -804,9 +808,9 @@ export function ExplainView({ llmConfig, isLiveAi, onOpenSettings }) {
                           <p className="explain-ap-card-body">{renderInline(ap.intuition)}</p>
                           <span className="explain-ap-card-cta">
                             {isSelected
-                              ? '● Viewing in Dry-Run Animator'
+                              ? '● Active in Dry-Run Animator below'
                               : hasDryRun
-                                ? 'View code & dry run →'
+                                ? 'Switch to this code & dry run →'
                                 : isLiveAi
                                   ? 'Click to generate dry run →'
                                   : 'Select approach →'}
@@ -818,53 +822,188 @@ export function ExplainView({ llmConfig, isLiveAi, onOpenSettings }) {
                 </section>
               )}
 
-              {/* Synchronized Animated Dry Run + Multi-Language Line-Highlighting Code */}
-              <DsaDryRunAnimator
-                key={activeLesson.id}
-                lesson={activeLesson}
-                selectedApproachIdx={selectedApproachIdx}
-                onSelectApproach={setSelectedApproachIdx}
-                isLiveAi={isLiveAi}
-                onGenerateApproachDryRun={handleGenerateApproachDryRun}
-                onGenerateExtraExample={handleGenerateExtraExample}
-                approachLoading={approachLoading}
-                extraExampleLoading={extraExampleLoading}
-              />
+              {/* 4. Interactive Animation + Live Formula + Complete Dry-Run Table + Code */}
+              <section className="tb-section">
+                <h3 className="tb-heading"><span className="tb-num">4</span> Step-by-step animation, code &amp; dry run</h3>
+                <DsaDryRunAnimator
+                  key={activeLesson.id}
+                  lesson={activeLesson}
+                  selectedApproachIdx={selectedApproachIdx}
+                  onSelectApproach={setSelectedApproachIdx}
+                  isLiveAi={isLiveAi}
+                  onGenerateApproachDryRun={handleGenerateApproachDryRun}
+                  onGenerateExtraExample={handleGenerateExtraExample}
+                  approachLoading={approachLoading}
+                  extraExampleLoading={extraExampleLoading}
+                />
+              </section>
 
-              {/* Complexity Proof, Interview Tips & Follow-Ups */}
-              {(activeLesson.complexityNotes ||
-                activeLesson.interviewTips?.length > 0 ||
-                activeLesson.followUps?.length > 0) && (
-                <div className="explain-deep-grid">
+              {/* 5. All Approaches Comparison Table */}
+              {activeLesson.approaches?.length > 0 && (
+                <section className="tb-section">
+                  <h3 className="tb-heading"><span className="tb-num">5</span> Approaches comparison</h3>
+                  <div className="dsa-trace-table-wrap">
+                    <table className="dsa-trace-table" style={{ minWidth: 460 }}>
+                      <thead>
+                        <tr>
+                          <th>Approach</th>
+                          <th>Time</th>
+                          <th>Space</th>
+                          <th>Key Idea</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {activeLesson.approaches.map((ap, i) => (
+                          <tr key={i} onClick={() => jumpToAnimatorWithApproach(i)}>
+                            <td><strong>{ap.name}</strong></td>
+                            <td className="mono">{ap.time}</td>
+                            <td className="mono">{ap.space}</td>
+                            <td>{renderInline(ap.intuition)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                   {activeLesson.complexityNotes && (
-                    <div className="explain-deep-card">
-                      <span className="spec-label">Complexity Comparison</span>
-                      <p style={{ fontSize: 13.5, lineHeight: 1.6, color: 'var(--ink-secondary)', margin: '4px 0 0' }}>
-                        {renderInline(activeLesson.complexityNotes)}
-                      </p>
-                    </div>
+                    <p className="tb-subtext">{renderInline(activeLesson.complexityNotes)}</p>
+                  )}
+                </section>
+              )}
+
+              {/* 6. Edge Cases & 7. Common Mistakes */}
+              {(activeLesson.edgeCases?.length > 0 || activeLesson.constraints?.length > 0 || activeLesson.interviewTips?.length > 0) && (
+                <div className="explain-deep-grid">
+                  {(activeLesson.edgeCases?.length > 0 || activeLesson.constraints?.length > 0) && (
+                    <section className="tb-section explain-deep-card">
+                      <h3 className="tb-heading" style={{ fontSize: 16 }}>
+                        <ShieldAlert size={15} color="#0f766e" /> Edge cases &amp; constraints
+                      </h3>
+                      {activeLesson.edgeCases?.length > 0 && (
+                        <ul className="explain-rich-list">
+                          {activeLesson.edgeCases.map((e, i) => <li key={i}>{renderInline(e)}</li>)}
+                        </ul>
+                      )}
+                      {activeLesson.constraints?.length > 0 && (
+                        <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px dashed var(--border-subtle)' }}>
+                          <span className="spec-label">Constraints</span>
+                          <ul className="explain-rich-list">
+                            {activeLesson.constraints.map((c, i) => <li key={i}>{renderInline(c)}</li>)}
+                          </ul>
+                        </div>
+                      )}
+                    </section>
                   )}
                   {activeLesson.interviewTips?.length > 0 && (
-                    <div className="explain-traps-box" style={{ margin: 0 }}>
-                      <span className="spec-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#9a3412' }}>
-                        <AlertTriangle size={12} /> Interview Tips &amp; Common Bugs
-                      </span>
-                      <ul className="explain-rich-list" style={{ marginTop: 6 }}>
+                    <section className="tb-section explain-traps-box" style={{ margin: 0 }}>
+                      <h3 className="tb-heading" style={{ fontSize: 16, color: '#9a3412' }}>
+                        <AlertTriangle size={15} color="#c2410c" /> Common mistakes to avoid
+                      </h3>
+                      <ul className="explain-rich-list">
                         {activeLesson.interviewTips.map((t, i) => <li key={i}>{renderInline(t)}</li>)}
                       </ul>
-                    </div>
-                  )}
-                  {activeLesson.followUps?.length > 0 && (
-                    <div className="explain-deep-card">
-                      <span className="spec-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                        <HelpCircle size={12} /> Likely Follow-Up Questions
-                      </span>
-                      <ul className="explain-rich-list">
-                        {activeLesson.followUps.map((f, i) => <li key={i}>{renderInline(f)}</li>)}
-                      </ul>
-                    </div>
+                    </section>
                   )}
                 </div>
+              )}
+
+              {/* 8. Interview-Ready Explanation Script */}
+              {activeLesson.interviewScript && (
+                <section className="tb-section">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <h3 className="tb-heading" style={{ margin: 0 }}>
+                      <span className="tb-num">6</span> Interview-ready explanation (say this out loud)
+                    </h3>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(activeLesson.interviewScript);
+                          setCopiedScript(true);
+                          setTimeout(() => setCopiedScript(false), 1500);
+                        } catch {
+                          // ignore clipboard errors
+                        }
+                      }}
+                    >
+                      {copiedScript ? <Check size={12} /> : <Copy size={12} />}
+                      {copiedScript ? 'Copied' : 'Copy Script'}
+                    </button>
+                  </div>
+                  <blockquote className="tb-script-box">
+                    {renderInline(activeLesson.interviewScript)}
+                  </blockquote>
+                </section>
+              )}
+
+              {/* 9. Interactive Quick Check Quiz */}
+              {activeLesson.quiz?.question && Array.isArray(activeLesson.quiz.options) && (
+                <section id="explain-quiz-section" className="tb-section tb-quiz-card">
+                  <h3 className="tb-heading" style={{ margin: 0 }}>
+                    <HelpCircle size={16} color="#0f766e" /> Test your understanding
+                  </h3>
+                  <p className="tb-lead" style={{ fontSize: 14, margin: 0 }}>
+                    {renderInline(activeLesson.quiz.question)}
+                  </p>
+                  <div className="tb-quiz-options">
+                    {activeLesson.quiz.options.map((opt, idx) => {
+                      const picked = quizChoice === idx;
+                      const isCorrect = idx === activeLesson.quiz.answerIdx;
+                      const stateCls = quizChecked
+                        ? isCorrect
+                          ? 'is-correct'
+                          : picked
+                            ? 'is-wrong'
+                            : ''
+                        : picked
+                          ? 'is-picked'
+                          : '';
+                      return (
+                        <button
+                          key={idx}
+                          id={`explain-quiz-opt-${idx}`}
+                          type="button"
+                          className={`tb-quiz-opt ${stateCls}`}
+                          onClick={() => { setQuizChoice(idx); setQuizChecked(false); }}
+                        >
+                          <span className="tb-quiz-radio">{picked ? '●' : '○'}</span>
+                          <span>{renderInline(opt)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <button
+                      id="explain-quiz-check-btn"
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={quizChoice === null}
+                      onClick={() => setQuizChecked(true)}
+                    >
+                      Check Answer
+                    </button>
+                    {quizChecked && (
+                      <span className={`tb-quiz-result ${quizChoice === activeLesson.quiz.answerIdx ? 'is-ok' : 'is-err'}`}>
+                        {quizChoice === activeLesson.quiz.answerIdx ? '✓ Spot on!' : '✗ Not quite — see why below:'}
+                      </span>
+                    )}
+                  </div>
+                  {quizChecked && activeLesson.quiz.explanation && (
+                    <p className="tb-quiz-explain">{renderInline(activeLesson.quiz.explanation)}</p>
+                  )}
+                </section>
+              )}
+
+              {/* Follow-up questions */}
+              {activeLesson.followUps?.length > 0 && (
+                <section className="tb-section explain-deep-card">
+                  <span className="spec-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    <Layers size={12} /> Likely Follow-Up Questions
+                  </span>
+                  <ul className="explain-rich-list">
+                    {activeLesson.followUps.map((f, i) => <li key={i}>{renderInline(f)}</li>)}
+                  </ul>
+                </section>
               )}
             </article>
           )}

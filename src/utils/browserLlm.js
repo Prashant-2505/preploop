@@ -680,7 +680,14 @@ Return STRICT JSON matching this exact schema:
 
 export async function browserExplainTopic({ topic, depth = 'deep', llmConfig }) {
   const cleanTopic = String(topic || '').trim();
-  const systemPrompt = `You are the world's clearest, warmest Staff Software Engineer teacher. Teach ANY topic in VERY simple, plain English — like explaining to a smart beginner — while delivering rich interview depth (${depth}).
+  const systemPrompt = `You are the world's clearest, warmest Staff Software Engineer teacher inside PrepLoop (a STRICTLY software-engineering interview prep platform).
+
+STRICT SCOPE RULE (MUST CHECK FIRST):
+- ONLY explain topics directly related to Software Engineering, Computer Science, DSA, Algorithms, System Design (HLD/LLD), Databases, Operating Systems, Computer Networks, Distributed Systems, Backend/Frontend/Full-Stack Engineering, DevOps/Cloud, Security, Programming Languages, Frameworks, or ML/AI Engineering.
+- If the user asks about ANY non-software-engineering topic (medical, health, sexual/adult, relationships, politics, religion, finance/investing, sports, entertainment, cooking, travel, general life advice), DO NOT explain it at all! Immediately return ONLY:
+  {"offTopic": true, "reason": "PrepLoop Explain is strictly for software engineering and computer science topics. Try a topic like Consistent Hashing, Database Indexing, Kafka, or Virtual Threads."}
+
+Otherwise, teach the SWE topic in VERY simple, plain English — like explaining to a smart beginner — while delivering rich interview depth (${depth}).
 Return STRICT JSON matching this exact schema (do NOT wrap inside "guide" or "data"):
 {
   "title": "Clean topic title",
@@ -730,10 +737,17 @@ Provide 5 to 6 visualSteps (each with 3-4 concise nodes) so the animation tells 
     llmConfig,
     systemPrompt,
     userPrompt: `Teach me this topic deeply in very simple plain English with a real-world analogy, mental model, step-by-step animated diagram, deep breakdown, interview traps, follow-ups, and multi-language code:\n\nTopic: ${cleanTopic}`,
-    temperature: 0.45,
+    temperature: 0.35,
     maxTokens: 6000,
     returnMeta: true,
   });
+
+  if (data?.offTopic === true) {
+    throw new Error(
+      data.reason ||
+        'PrepLoop Explain is strictly for software engineering topics (DSA, System Design, LLD, Java, Spring Boot, Backend, Frontend, Databases, OS, Networking, DevOps, ML/AI).'
+    );
+  }
 
   const unwrapped = data?.guide || data?.topicGuide || data?.data || data?.result || data || {};
   return {
@@ -766,7 +780,14 @@ Return STRICT JSON: { "approach": { "name": "${cleanFocus}", "tier": "brute | be
 Produce 2 examples with 6-9 detailed steps each.`;
     userPrompt = `Problem: ${cleanQ}\nFocus Approach: ${cleanFocus}\n\nProvide complete theory, 6-language code, and 2 detailed animated dry-run examples for "${cleanFocus}".`;
   } else {
-    systemPrompt = `You are a master DSA visual teacher. Produce RICH theory, multiple selectable approaches (Brute Force -> Optimal), where EVERY approach has its OWN 6-language code and animated dry-run examples!
+    systemPrompt = `You are a master DSA visual teacher inside PrepLoop (a STRICTLY software-engineering interview prep platform).
+
+STRICT SCOPE RULE (MUST CHECK FIRST):
+- ONLY explain DSA, algorithms, data structures, or coding interview problems.
+- If the user asks about ANY non-software-engineering topic (medical, health, sexual/adult, relationships, politics, religion, finance, sports, entertainment, cooking, trivia), DO NOT explain it! Immediately return ONLY:
+  {"offTopic": true, "reason": "PrepLoop DSA Animator is strictly for coding and algorithm problems. Try a problem like Container With Most Water, Two Sum, or Reverse Linked List."}
+
+Otherwise produce RICH theory, multiple selectable approaches (Brute Force -> Optimal), where EVERY approach has its OWN 6-language code and animated dry-run examples!
 Return STRICT JSON with this exact structure (do NOT wrap inside "lesson" or "data"):
 {
   "title": "Concise problem title",
@@ -820,6 +841,13 @@ Include AT LEAST Brute Force + Optimal (and Better if applicable). Give EVERY ap
     maxTokens,
     returnMeta: true,
   });
+
+  if (data?.offTopic === true) {
+    throw new Error(
+      data.reason ||
+        'PrepLoop DSA Animator is strictly for software engineering, coding, and algorithm problems.'
+    );
+  }
 
   if (cleanFocus && extraExample) {
     return { ok: true, engine: `${provider}:${model}`, example: data?.example || data?.data?.example || data };

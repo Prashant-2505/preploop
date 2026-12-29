@@ -19,6 +19,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { EXPLAIN_CODE_LANGS } from '../data/explainOfflineDsa';
 import { getCustomRunnerConfig } from '../utils/dsaTraceEngines';
+import { ContainerWaterStage } from './ContainerWaterStage';
 import { LinkedListYStage } from './LinkedListYStage';
 
 const SPEEDS = [
@@ -135,7 +136,7 @@ export function DsaDryRunAnimator({
   const [lang, setLang] = useState('pseudocode');
   const [copied, setCopied] = useState(false);
   const [layout, setLayout] = useState(() =>
-    lesson?.id === 'dsa-intersection-ll' ? 'stack' : 'split'
+    ['dsa-intersection-ll', 'dsa-container-water'].includes(lesson?.id) ? 'stack' : 'split'
   ); // 'split' | 'stack'
   const [viewMode, setViewMode] = useState('visual'); // 'visual' | 'table'
 
@@ -281,14 +282,18 @@ export function DsaDryRunAnimator({
     }
   };
 
+  const isWaterStage = Boolean(step?.waterState || example?.visualType === 'water');
   const isYLinkedList = Boolean(step?.yState || example?.visualType === 'y-linkedlist');
   const isFlatLinkedList =
     !isYLinkedList &&
+    !isWaterStage &&
     (example?.visualType === 'linkedlist' ||
       (Array.isArray(example?.array) &&
         example.array.some((x) => typeof x === 'string' && /->|→|^[A-Z]\d\(/i.test(x))));
 
-  const isExactEngine = Boolean(example?.isExactTrace || step?.yState || (runnerConfig && !lesson?.generatedByAi));
+  const isExactEngine = Boolean(
+    example?.isExactTrace || step?.yState || step?.waterState || (runnerConfig && !lesson?.generatedByAi)
+  );
 
   const displayArray = Array.isArray(step?.array)
     ? step.array
@@ -673,7 +678,13 @@ export function DsaDryRunAnimator({
               <div className="dsa-visual-pane">
                 <div className="dsa-pane-head">
                   <span className="spec-label" style={{ margin: 0 }}>
-                    {isYLinkedList ? 'Y-Shaped Linked Lists' : isFlatLinkedList ? 'Linked List Dry Run' : 'Visual Dry Run'}
+                    {isWaterStage
+                      ? 'Two-Pointer Water Container Visualizer'
+                      : isYLinkedList
+                        ? 'Y-Shaped Linked Lists'
+                        : isFlatLinkedList
+                          ? 'Linked List Dry Run'
+                          : 'Visual Dry Run'}
                   </span>
                   <span className="dsa-step-counter">
                     Step {safeStepIdx + 1} / {steps.length} · ← / → / Space
@@ -694,8 +705,10 @@ export function DsaDryRunAnimator({
                   ))}
                 </div>
 
-                {/* Stage: True Y-Shaped Linked List OR Array/Flat Cells */}
-                {isYLinkedList ? (
+                {/* Stage: Water Bars OR True Y-Shaped Linked List OR Array/Flat Cells */}
+                {isWaterStage ? (
+                  <ContainerWaterStage waterState={step.waterState} />
+                ) : isYLinkedList ? (
                   <LinkedListYStage yState={step.yState} />
                 ) : (
                   displayArray.length > 0 && (
@@ -766,13 +779,15 @@ export function DsaDryRunAnimator({
                   </div>
                 )}
 
-                {/* Legend */}
-                <div className="dsa-legend">
-                  <span><i className="leg-dot active" /> Active</span>
-                  <span><i className="leg-dot match" /> Match / Best</span>
-                  <span><i className="leg-dot visited" /> Saved / Visited</span>
-                  <span><i className="leg-dot discard" /> Skipped / Done</span>
-                </div>
+                {/* Legend (water stage renders its own Green/Blue/Grey legend) */}
+                {!isWaterStage && (
+                  <div className="dsa-legend">
+                    <span><i className="leg-dot active" /> Active</span>
+                    <span><i className="leg-dot match" /> Match / Best</span>
+                    <span><i className="leg-dot visited" /> Saved / Visited</span>
+                    <span><i className="leg-dot discard" /> Skipped / Done</span>
+                  </div>
+                )}
 
                 {/* Clear Headline + Plain-English Narration */}
                 <div id="dsa-step-narration" className="dsa-narration-card">
@@ -956,6 +971,52 @@ export function DsaDryRunAnimator({
                 <div className="dsa-code-foot">
                   Synced with Step {safeStepIdx + 1} · Line {activeLineNum || '—'} · Switch language or approach anytime
                 </div>
+              </div>
+            </div>
+          )}
+
+          {/* Always-visible Complete Dry-Run Table for Water Container (click any row to jump!) */}
+          {viewMode === 'visual' && isWaterStage && steps.length > 0 && (
+            <div className="cws-table-section">
+              <span className="spec-label" style={{ margin: 0 }}>
+                Complete Dry-Run Table (click any row to jump the animation)
+              </span>
+              <div className="dsa-trace-table-wrap">
+                <table className="dsa-trace-table">
+                  <thead>
+                    <tr>
+                      <th>Step</th>
+                      <th>Left</th>
+                      <th>Right</th>
+                      <th>Heights</th>
+                      <th>Width</th>
+                      <th>Area</th>
+                      <th>Max</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {steps.map((st, idx) => {
+                      const ws = st.waterState;
+                      if (!ws) return null;
+                      const active = idx === safeStepIdx;
+                      return (
+                        <tr
+                          key={idx}
+                          className={active ? 'active' : ''}
+                          onClick={() => { setPlaying(false); setStepIdx(idx); }}
+                        >
+                          <td className="mono">{idx + 1}</td>
+                          <td className="mono">{ws.left}</td>
+                          <td className="mono">{ws.right}</td>
+                          <td className="mono">{ws.heights[ws.left]}, {ws.heights[ws.right]}</td>
+                          <td className="mono">{ws.width}</td>
+                          <td className="mono"><strong>{ws.area}</strong></td>
+                          <td className="mono"><strong>{ws.maxWater}</strong></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             </div>
           )}

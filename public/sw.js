@@ -1,5 +1,5 @@
 /* Minimal offline-friendly service worker for PrepLoop */
-const CACHE_NAME = 'preploop-static-v4';
+const CACHE_NAME = 'preploop-static-v5';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

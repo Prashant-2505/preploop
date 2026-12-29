@@ -831,8 +831,171 @@ export function traceMoveZeroes(rawNums = [0, 1, 0, 3, 12]) {
   };
 }
 
+export function traceContainerWater(rawHeights = [1, 8, 6, 2, 5, 4, 8, 3, 7], approachIdx = 1) {
+  const heights = rawHeights
+    .map((h) => Math.max(0, Math.min(99, Math.trunc(Number(h) || 0))))
+    .slice(0, 12);
+  if (heights.length < 2) {
+    return traceContainerWater([1, 8, 6, 2, 5, 4, 8, 3, 7], approachIdx);
+  }
+
+  const steps = [];
+
+  // Approach 0: Brute Force (Every Pair i < j)
+  if (approachIdx === 0) {
+    let maxWater = 0;
+    let bestL = 0;
+    let bestR = 1;
+    const totalPairs = (heights.length * (heights.length - 1)) / 2;
+
+    for (let i = 0; i < heights.length; i += 1) {
+      for (let j = i + 1; j < heights.length; j += 1) {
+        const width = j - i;
+        const minH = Math.min(heights[i], heights[j]);
+        const area = width * minH;
+        const improved = area > maxWater;
+        if (improved) {
+          maxWater = area;
+          bestL = i;
+          bestR = j;
+        }
+        if (steps.length < 40) {
+          steps.push({
+            line: improved
+              ? { pseudocode: 6, cpp: 8, java: 8, python: 8, javascript: 8, go: 8 }
+              : { pseudocode: 5, cpp: 7, java: 7, python: 7, javascript: 7, go: 7 },
+            actionTitle: improved ? `New Best: Area = ${area} (${i}, ${j})` : `Check pair (${i}, ${j}) → Area ${area}`,
+            narration: `Width = ${j} − ${i} = ${width}, limiting height = min(${heights[i]}, ${heights[j]}) = ${minH}. Area = ${width} × ${minH} = ${area}.${improved ? ` Beats old max — update maxWater = ${maxWater}!` : ` Max stays ${maxWater}.`}`,
+            vars: {
+              i,
+              j,
+              width,
+              minH,
+              area,
+              maxWater,
+            },
+            auxTitle: 'Best Pair',
+            auxItems: [`(${bestL}, ${bestR}) → ${maxWater}`],
+            waterState: {
+              heights,
+              left: i,
+              right: j,
+              width,
+              minH,
+              area,
+              maxWater,
+              bestLeft: bestL,
+              bestRight: bestR,
+              improved,
+              formulaText: `(${j} − ${i}) × min(${heights[i]}, ${heights[j]}) = ${width} × ${minH} = ${area}`,
+              decision: improved
+                ? `New maximum found! Saved (${i}, ${j}) with area ${maxWater}.`
+                : `Area ${area} does not beat max ${maxWater}. Keep checking next pair.`,
+            },
+          });
+        }
+      }
+    }
+
+    return {
+      label: `Custom (${heights.length} lines)`,
+      inputText: `height = [${heights.join(', ')}]`,
+      outputText: `${maxWater} (lines ${bestL} & ${bestR}, ${totalPairs} pairs checked)`,
+      visualType: 'water',
+      array: heights,
+      steps,
+    };
+  }
+
+  // Approach 1 (Optimal): Two Pointers
+  let left = 0;
+  let right = heights.length - 1;
+  let maxWater = 0;
+  let bestL = 0;
+  let bestR = heights.length - 1;
+
+  while (left < right) {
+    const hL = heights[left];
+    const hR = heights[right];
+    const width = right - left;
+    const minH = Math.min(hL, hR);
+    const area = width * minH;
+    const improved = area > maxWater;
+    if (improved) {
+      maxWater = area;
+      bestL = left;
+      bestR = right;
+    }
+
+    const moveLeft = hL < hR;
+    const decision = moveLeft
+      ? `Move LEFT pointer (${left} → ${left + 1}) because height[${left}] (${hL}) is smaller than height[${right}] (${hR}).`
+      : `Move RIGHT pointer (${right} → ${right - 1}) because height[${right}] (${hR}) is smaller than or equal to height[${left}] (${hL}).`;
+
+    steps.push({
+      line: moveLeft
+        ? { pseudocode: 7, cpp: 10, java: 10, python: 9, javascript: 10, go: 11 }
+        : { pseudocode: 8, cpp: 12, java: 12, python: 11, javascript: 12, go: 13 },
+      actionTitle: improved
+        ? `New Max Area: ${maxWater}! (L=${left}, R=${right})`
+        : `L=${left}, R=${right} → Area = ${area}`,
+      narration: `Width = ${right} − ${left} = ${width}, limiting height = min(${hL}, ${hR}) = ${minH}. Area = ${width} × ${minH} = ${area}. ${decision}`,
+      vars: {
+        left,
+        right,
+        width,
+        minH,
+        area,
+        maxWater,
+      },
+      auxTitle: 'Best Container',
+      auxItems: [`L=${bestL}, R=${bestR} → ${maxWater}`],
+      waterState: {
+        heights,
+        left,
+        right,
+        width,
+        minH,
+        area,
+        maxWater,
+        bestLeft: bestL,
+        bestRight: bestR,
+        improved,
+        formulaText: `(${right} − ${left}) × min(${hL}, ${hR}) = ${width} × ${minH} = ${area}`,
+        decision,
+      },
+    });
+
+    if (moveLeft) left += 1;
+    else right -= 1;
+  }
+
+  return {
+    label: `Custom (${heights.length} lines)`,
+    inputText: `height = [${heights.join(', ')}]`,
+    outputText: `${maxWater} (lines ${bestL} & ${bestR})`,
+    visualType: 'water',
+    array: heights,
+    steps,
+  };
+}
+
 export function getCustomRunnerConfig(lessonId = '') {
   switch (lessonId) {
+    case 'dsa-container-water':
+      return {
+        label: 'Run Your Own Heights Array',
+        fields: [
+          {
+            key: 'heights',
+            label: 'Heights (2–12 non-negative integers)',
+            placeholder: '1, 8, 6, 2, 5, 4, 8, 3, 7',
+            defaultVal: '1, 8, 6, 2, 5, 4, 8, 3, 7',
+          },
+        ],
+        run: (vals, apIdx) =>
+          traceContainerWater(parseIntList(vals.heights, [1, 8, 6, 2, 5, 4, 8, 3, 7], 12), apIdx),
+      };
     case 'dsa-intersection-ll':
       return {
         label: 'Run Your Own Linked Lists',
