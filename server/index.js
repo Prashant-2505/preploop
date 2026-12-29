@@ -336,20 +336,22 @@ app.post('/api/explain/topic', async (req, res) => {
   }
 
   try {
-    const systemPrompt = `You are the world's clearest, warmest Staff Software Engineer teacher. Teach ANY topic in VERY simple, plain English — like explaining to a smart beginner — while still covering real interview depth (${depth}).
-Return STRICT JSON matching this exact schema:
+    const systemPrompt = `You are the world's clearest, warmest Staff Software Engineer teacher. Teach ANY topic in VERY simple, plain English — like explaining to a smart beginner — while delivering rich interview depth (${depth}).
+Return STRICT JSON matching this exact schema (do NOT wrap inside "guide" or "data"):
 {
   "title": "Clean topic title",
   "category": "e.g. System Design · Backend | DSA | Java | Spring Boot",
-  "simpleSummary": "1-2 ultra-simple plain English sentences with ZERO jargon",
+  "simpleSummary": "2-3 ultra-simple plain English sentences with ZERO jargon",
   "analogy": {
     "title": "Short vivid analogy title",
-    "story": "3-5 sentence everyday real-world story that makes the concept instantly click"
+    "story": "4-6 sentence everyday real-world story that makes the concept instantly click"
   },
+  "corePrinciples": ["Key principle 1 (plain English)", "Key principle 2", "Key principle 3"],
+  "mentalModel": ["Step 1: how to think about it", "Step 2: ...", "Step 3: ..."],
   "visualSteps": [
     {
       "title": "1. Step name",
-      "caption": "Plain English narration of what happens in this animated frame",
+      "caption": "Clear plain English narration of what happens in this animated frame",
       "badge": "Short tag",
       "nodes": [
         { "id": "n1", "label": "Short label", "sub": "Short subtext", "state": "active | ok | warn | idle" },
@@ -361,11 +363,14 @@ Return STRICT JSON matching this exact schema:
     }
   ],
   "deepDive": [
-    { "heading": "How it really works", "body": "Clear explanation (use **bold** and \`code\`)" },
-    { "heading": "Key trade-offs & scaling", "body": "Clear explanation" }
+    { "heading": "How it really works under the hood", "body": "Rich clear explanation (use **bold** and \`code\`)" },
+    { "heading": "Key trade-offs & performance", "body": "Concrete numbers, pros, cons, and scaling limits" },
+    { "heading": "Real-world architecture & failure modes", "body": "How companies actually deploy this and what breaks" }
   ],
-  "traps": ["Common interview mistake 1", "Common mistake 2"],
-  "whenToAvoid": "1 concise sentence explaining when NOT to use this",
+  "realWorldUses": ["Real product/system example 1", "Real product/system example 2", "Real product/system example 3"],
+  "traps": ["Common interview mistake 1", "Common mistake 2", "Common mistake 3"],
+  "followUps": ["Likely interviewer follow-up 1 + crisp answer", "Likely follow-up 2 + crisp answer"],
+  "whenToAvoid": "2 concise sentences explaining when NOT to use this and what to pick instead",
   "code": {
     "pseudocode": "Clear readable pseudocode",
     "cpp": "Short idiomatic C++ example",
@@ -375,14 +380,14 @@ Return STRICT JSON matching this exact schema:
     "go": "Short idiomatic Go example"
   }
 }
-Provide 4 to 6 visualSteps (each with 3-4 nodes) so the animation tells a clear story.`;
+Provide 5 to 6 visualSteps (each with 3-4 concise nodes) so the animation tells a complete story.`;
 
     const data = await callLLMJson({
       config,
       systemPrompt,
-      userPrompt: `Teach me this topic deeply in very simple plain English with a real-world analogy, step-by-step animated diagram, interview traps, and multi-language code:\n\nTopic: ${cleanTopic}`,
+      userPrompt: `Teach me this topic deeply in very simple plain English with a real-world analogy, mental model, step-by-step animated diagram, deep breakdown, interview traps, follow-ups, and multi-language code:\n\nTopic: ${cleanTopic}`,
       temperature: 0.45,
-      maxTokens: 4500,
+      maxTokens: 6000,
     });
 
     const unwrapped = data?.guide || data?.topicGuide || data?.data || data?.result || data || {};
@@ -402,9 +407,9 @@ Provide 4 to 6 visualSteps (each with 3-4 nodes) so the animation tells a clear 
   }
 });
 
-// Explain any DSA question with brute force -> optimal approaches, multi-language code & animated step-by-step dry run
+// Explain any DSA question with deep theory, selectable Brute Force -> Optimal approaches, multi-language code & animated dry runs
 app.post('/api/explain/dsa', async (req, res) => {
-  const { question, llmConfig } = req.body || {};
+  const { question, focusApproach = '', extraExample = false, llmConfig } = req.body || {};
   const cleanQ = String(question || '').trim();
   if (!cleanQ) return res.status(400).json({ ok: false, error: 'Please paste or describe a DSA question.' });
   const config = resolveLLMConfig(llmConfig);
@@ -416,54 +421,200 @@ app.post('/api/explain/dsa', async (req, res) => {
   }
 
   try {
-    const systemPrompt = `You are a master DSA visual teacher. Keep JSON concise and COMPLETE (never omit "examples" or "steps").
+    const cleanFocus = String(focusApproach || '').trim();
+    let systemPrompt;
+    let userPrompt;
+    let maxTokens = 7500;
+
+    if (cleanFocus && extraExample) {
+      maxTokens = 4500;
+      systemPrompt = `You are a master DSA visual teacher. Generate ONE brand-new tricky/edge-case dry-run example for the specified approach.
+Return STRICT JSON matching this exact object:
+{
+  "example": {
+    "label": "Example: Edge Case Name",
+    "inputText": "Compact human-readable input",
+    "outputText": "Expected output",
+    "visualType": "array | linkedlist",
+    "array": ["compact node labels <= 6 chars or numbers, 3-7 items"],
+    "steps": [
+      {
+        "line": { "pseudocode": 1, "cpp": 2, "java": 2, "python": 2, "javascript": 2, "go": 2 },
+        "narration": "Clear plain-English explanation of WHAT happens and WHY",
+        "pointers": { "pA": 0 },
+        "states": { "0": "active" },
+        "vars": { "step": "value" },
+        "auxTitle": "HashMap / Stack / Note",
+        "auxItems": ["entry"]
+      }
+    ]
+  }
+}
+Provide 6-9 accurate steps. Use ONLY states: "active", "visited", "match", "discard". Use pointer value "null" (or -1) if a pointer reached null/end.`;
+      userPrompt = `Problem: ${cleanQ}\nApproach: ${cleanFocus}\n\nGenerate one new distinct edge-case dry-run example with 6-9 detailed steps.`;
+    } else if (cleanFocus) {
+      maxTokens = 6500;
+      systemPrompt = `You are a master DSA visual teacher. Produce a DEEP, complete explanation, 6-language code, and 2 animated dry-run examples for ONE specific approach to a DSA problem.
+Return STRICT JSON with this EXACT structure (do NOT wrap inside "lesson" or "data"):
+{
+  "approach": {
+    "name": "${cleanFocus}",
+    "tier": "brute | better | optimal",
+    "time": "O(...)",
+    "space": "O(...)",
+    "intuition": "Clear 2-3 sentence intuition",
+    "howItWorks": ["Step 1 plain English", "Step 2 ...", "Step 3 ...", "Step 4 ..."],
+    "whyItWorks": "Short proof/invariant explaining why this approach is always correct",
+    "tradeoffs": "Pros, cons, and when to mention it in an interview",
+    "code": {
+      "pseudocode": "Clean numbered 6-12 line pseudocode",
+      "cpp": "Clean idiomatic C++ function",
+      "java": "Clean idiomatic Java method",
+      "python": "Clean idiomatic Python function",
+      "javascript": "Clean idiomatic JS function",
+      "go": "Clean idiomatic Go function"
+    },
+    "examples": [
+      {
+        "label": "Example 1: Standard",
+        "inputText": "Compact input description",
+        "outputText": "Expected output",
+        "visualType": "array | linkedlist",
+        "array": [2, 7, 11, 15],
+        "steps": [
+          {
+            "line": { "pseudocode": 1, "cpp": 2, "java": 2, "python": 2, "javascript": 2, "go": 2 },
+            "narration": "Detailed plain-English step explanation (what changed & why)",
+            "pointers": { "i": 0 },
+            "states": { "0": "active" },
+            "vars": { "i": 0 },
+            "auxTitle": "State / Map / Stack",
+            "auxItems": ["item"]
+          }
+        ]
+      }
+    ]
+  }
+}
+For linked list problems set "visualType": "linkedlist" and use short node labels like "A1(4)", "C1(8)", "B1(5)" (<= 7 chars). Keep arrays 3-7 items, produce 2 distinct examples (Standard + Edge Case), 6-9 detailed steps per example, and line numbers strictly matching the code lines.`;
+      userPrompt = `Problem: ${cleanQ}\nFocus Approach: ${cleanFocus}\n\nProvide complete step-by-step theory, why it works, 6-language code, and 2 detailed animated dry-run examples specifically for "${cleanFocus}".`;
+    } else {
+      systemPrompt = `You are a master DSA visual teacher. Produce RICH theory, multiple selectable approaches (Brute Force -> Optimal), where EVERY approach has its OWN code and dry-run animation!
 Return STRICT JSON with this EXACT top-level structure (do NOT wrap inside "lesson" or "data"):
 {
   "title": "Concise problem title",
   "difficulty": "Easy | Medium | Hard",
-  "plainEnglish": "Simple 1-2 sentence explanation of what the problem asks",
-  "realWorldAnalogy": "Short everyday analogy",
-  "approaches": [
-    { "name": "Brute Force", "time": "O(N^2)", "space": "O(1)", "intuition": "Short idea" },
-    { "name": "Optimal", "time": "O(N)", "space": "O(N)", "intuition": "Short idea" }
+  "pattern": "e.g. Two Pointers · Linked List | HashMap | Sliding Window",
+  "plainEnglish": "Clear 2-4 sentence plain-English breakdown of what the question asks, with zero jargon.",
+  "realWorldAnalogy": "Vivid 3-4 sentence everyday analogy that makes the trick click instantly.",
+  "keyInsight": "The single 'Aha!' moment interviewers look for (2-3 sentences).",
+  "mentalModel": [
+    "Step 1: What to clarify first (inputs, duplicates, empty/null)",
+    "Step 2: Naive baseline to guarantee correctness",
+    "Step 3: Spot the repeated work / bottleneck",
+    "Step 4: Key invariant that unlocks the optimal solution"
   ],
-  "code": {
-    "pseudocode": "Compact 5-9 numbered lines",
-    "cpp": "Compact C++ function",
-    "java": "Compact Java method",
-    "python": "Compact Python function",
-    "javascript": "Compact JS function",
-    "go": "Compact Go function"
-  },
-  "examples": [
+  "constraints": ["e.g. 0 <= n <= 10^5", "Do not modify inputs in-place"],
+  "edgeCases": ["Empty / null input", "No answer / no intersection", "Single element or identical inputs"],
+  "complexityNotes": "Clear derivation explaining why Brute Force vs Optimal Time & Space complexities hold.",
+  "interviewTips": ["Practical tip 1 to narrate out loud", "Tip 2 common bug to avoid"],
+  "followUps": ["Likely interviewer follow-up question + crisp answer"],
+  "approaches": [
     {
-      "label": "Example 1: Standard",
-      "inputText": "nums = [2, 7, 11], target = 9",
-      "outputText": "[0, 1]",
-      "array": [2, 7, 11],
-      "steps": [
+      "name": "Brute Force",
+      "tier": "brute",
+      "time": "O(M * N)",
+      "space": "O(1)",
+      "intuition": "Clear 2-3 sentence idea for Brute Force",
+      "howItWorks": ["Step 1", "Step 2", "Step 3"],
+      "whyItWorks": "Short correctness invariant",
+      "tradeoffs": "Simple baseline, too slow for large inputs",
+      "code": {
+        "pseudocode": "Compact numbered pseudocode (5-10 lines)",
+        "cpp": "Compact C++ function",
+        "java": "Compact Java method",
+        "python": "Compact Python function",
+        "javascript": "Compact JS function",
+        "go": "Compact Go function"
+      },
+      "examples": [
         {
-          "line": { "pseudocode": 1, "cpp": 2, "java": 2, "python": 2, "javascript": 2, "go": 2 },
-          "narration": "Short plain-English step explanation",
-          "pointers": { "i": 0 },
-          "states": { "0": "active" },
-          "vars": { "i": 0 },
-          "auxTitle": "State",
-          "auxItems": ["item"]
+          "label": "Example 1: Brute Force Trace",
+          "inputText": "Compact input",
+          "outputText": "Output",
+          "visualType": "array | linkedlist",
+          "array": [2, 7, 11],
+          "steps": [
+            {
+              "line": { "pseudocode": 1, "cpp": 2, "java": 2, "python": 2, "javascript": 2, "go": 2 },
+              "narration": "Plain-English narration of what this step checks and why",
+              "pointers": { "i": 0 },
+              "states": { "0": "active" },
+              "vars": { "i": 0 },
+              "auxTitle": "Check",
+              "auxItems": ["comparing"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Optimal",
+      "tier": "optimal",
+      "time": "O(M + N)",
+      "space": "O(1)",
+      "intuition": "Clear 2-3 sentence idea for Optimal",
+      "howItWorks": ["Step 1", "Step 2", "Step 3"],
+      "whyItWorks": "Short proof / invariant",
+      "tradeoffs": "Optimal time & space",
+      "code": { "pseudocode": "...", "cpp": "...", "java": "...", "python": "...", "javascript": "...", "go": "..." },
+      "examples": [
+        {
+          "label": "Example 1: Standard",
+          "inputText": "...",
+          "outputText": "...",
+          "visualType": "array | linkedlist",
+          "array": [2, 7, 11],
+          "steps": []
+        },
+        {
+          "label": "Example 2: Edge Case",
+          "inputText": "...",
+          "outputText": "...",
+          "visualType": "array | linkedlist",
+          "array": [1, 2],
+          "steps": []
         }
       ]
     }
   ]
 }
-Keep arrays 3-6 elements, produce 2 distinct examples, 4-5 concise steps per example, and state values ONLY from: "active", "visited", "match", "discard".`;
+RULES:
+- Include AT LEAST 2 approaches: "Brute Force" (tier "brute") and "Optimal" (tier "optimal"). Add a 3rd "Better" (tier "better") approach if there is a classic middle step (e.g. HashSet between Brute Force and Two Pointers).
+- Give EVERY approach its OWN "code" (all 6 languages) AND its OWN "examples" with 5-7 accurate dry-run steps so switching approaches updates BOTH code AND animation!
+- For linked lists set "visualType": "linkedlist" and keep cell labels <= 7 chars (e.g. "A1(4)", "C1(8)").
+- Keep arrays 3-6 elements. States ONLY from: "active", "visited", "match", "discard". Use pointer value "null" when a pointer hits null/end.`;
+      userPrompt = `Explain deeply in plain English with rich theory, selectable Brute Force -> Optimal approaches (each with its OWN 6-language code & animated dry-run steps!) for this DSA problem:\n\n${cleanQ}`;
+    }
 
     const data = await callLLMJson({
       config,
       systemPrompt,
-      userPrompt: `Explain and animate a dry run (Brute Force to Optimal + 6 languages + 2 examples with steps) for this DSA problem:\n\n${cleanQ}`,
+      userPrompt,
       temperature: 0.3,
-      maxTokens: 6000,
+      maxTokens,
     });
+
+    if (cleanFocus && extraExample) {
+      const ex = data?.example || data?.data?.example || data;
+      console.log(`[explain/dsa:extraExample] ${config.provider}:${config.model} ok focus=${cleanFocus}`);
+      return res.json({ ok: true, engine: `${config.provider}:${config.model}`, example: ex });
+    }
+    if (cleanFocus) {
+      const ap = data?.approach || data?.data?.approach || data;
+      console.log(`[explain/dsa:focus] ${config.provider}:${config.model} ok focus=${cleanFocus}`);
+      return res.json({ ok: true, engine: `${config.provider}:${config.model}`, approach: ap });
+    }
 
     const unwrapped = data?.lesson || data?.dsaLesson || data?.data || data?.result || data || {};
     console.log(`[explain/dsa] ${config.provider}:${config.model} ok keys=${Object.keys(unwrapped).join(',')}`);

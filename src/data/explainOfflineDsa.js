@@ -11,6 +11,9 @@
  *      - lineMap per language so the exact executing line highlights in real time!
  */
 
+import { enrichOfflineDsaLessons } from './explainOfflineDsaExtras.js';
+import { INTERSECTION_LINKED_LIST_LESSON } from './explainOfflineIntersection.js';
+
 export const EXPLAIN_CODE_LANGS = [
   { id: 'pseudocode', label: 'Pseudocode' },
   { id: 'cpp', label: 'C++' },
@@ -20,7 +23,7 @@ export const EXPLAIN_CODE_LANGS = [
   { id: 'go', label: 'Go' },
 ];
 
-export const OFFLINE_DSA_LESSONS = [
+const BASE_OFFLINE_DSA_LESSONS = [
   {
     id: 'dsa-two-sum',
     keywords: ['two sum', '2sum', 'pair sum', 'target sum'],
@@ -647,4 +650,9 @@ export const OFFLINE_DSA_LESSONS = [
       },
     ],
   },
+];
+
+export const OFFLINE_DSA_LESSONS = [
+  ...enrichOfflineDsaLessons(BASE_OFFLINE_DSA_LESSONS),
+  INTERSECTION_LINKED_LIST_LESSON,
 ];
